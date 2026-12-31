@@ -1,0 +1,10 @@
+{
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  },
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node tests/engine.mjs && node tests/browser.mjs",
+    "build": "cd engine && blood build --target wasm32-unknown-unknown --emit cdylib --opt z -o ../web/engine.wasm"
+  }
+}

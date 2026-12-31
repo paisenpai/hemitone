@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const {instance:{exports:e}} = await WebAssembly.instantiate(readFileSync('web/engine.wasm'))
+e.__wasm_call_ctors?.()
+const p = e.blood_alloc(128,16)
+assert.ok(p)
+const src = new Float32Array(e.memory.buffer,p,8)
+const dst = new Int16Array(e.memory.buffer,p+32,16)
+src.set([-2,-1,-.5,0,.5,1,2,NaN])
+assert.equal(e.hemora_pcm(p,8,p+32,16,2n,0n),1)
+assert.deepEqual([...dst],[-32768,0,-32768,0,-16384,0,0,0,16384,0,32767,0,32767,0,0,0])
+assert.equal(e.hemora_pcm(p,8,p+32,15,2n,1n),0)
+assert.equal(e.hemora_pcm(p,8,p+32,16,2n,2n),0)
+assert.equal(e.hemora_header(p,11,44100,1,3),0)
+assert.equal(e.hemora_header(p,11,44100,2,0xfffffffc),0)
+assert.equal(e.hemora_header(p,11,44100,1,16),1)
+e.blood_free(p,128)
