@@ -21,3 +21,4 @@ Thumbs.db
 # Keep the root focused on the public README.
 /*.md
 !/README.md
+/docs/
