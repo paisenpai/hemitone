@@ -1,23 +1,5 @@
 namespace engine
 
-// Return -1 at the end of a queue. Manual skips ignore repeat-one.
-@export("hemora_next")
-pub fn hemora_next(count: i32, index: i32, direction: i32, repeat: i32, random: i32) -> i32 {
-    if count <= 0 || index < 0 || index >= count { return -1 }
-    if direction == 0 && repeat == 1 { return index }
-    if random >= 0 && count > 1 {
-        let candidate = random % (count - 1)
-        return if candidate >= index { candidate + 1 } else { candidate }
-    }
-    if direction < 0 {
-        if index > 0 { return index - 1 }
-        return if repeat == 2 { count - 1 } else { -1 }
-    }
-    if index + 1 < count { return index + 1 }
-    if repeat == 2 { return 0 }
-    -1
-}
-
 // Accumulate peak magnitudes per display column across a planar channel block.
 @export("hemora_peaks")
 pub fn hemora_peaks(samples: [f32], mut peaks: [f32], start: u32, total: u32) -> bool {

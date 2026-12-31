@@ -1,14 +1,14 @@
-# Milestones
+# Editor milestones
 
-1. **Technical validation — passed on Windows Edge.** Build Blood, import audio, play, pause, seek, inspect duration and size, convert MP3 to WAV, verify downloaded samples, reject damaged input, check narrow screens and unexpected requests. See CODECS.md for failed formats.
-2. **Foundation.** Introduce Blood state transitions and the responsive navigation shell. Verify keyboard focus, portrait and landscape, IndexedDB round trips, quota failure and private-session fallback.
-3. **Player.** Add persistent transport, volume, speed, repeat, shuffle, queues, playlists, metadata, artwork, waveform, shortcuts and Media Session. Verify track transitions while navigating, revoked files, background behavior and gap measurements.
-4. **Conversion.** Add bounded decoding and output, configurable formats, rates, depth, channels, quality and bitrate where meaningful. Test cancel, progress, isolation of failed jobs, history, destination selection, tags, batch export and independent decoder round trips. Gate each format separately on compatibility and licensing.
-5. **Tools.** Inspect actual stream properties. Test tags, cover edits, sample-accurate trim, fades, gain, peak normalization and silence intervals against golden audio. Hash originals before and after.
-6. **Distribution.** Install from HTTPS and relaunch offline. Validate cache upgrades, memory, sustained conversion alongside playback, mobile Safari and Android Chrome. Compare native Blood output on Windows, macOS and Linux before selecting a desktop shell.
+The multitrack workflow replaces the original queue-first player. FEASIBILITY.md records the initial prototype measurements.
 
-### Foundation checkpoint
-Edge passed navigation during playback, saved-file reload and removal, speed persistence, a simulated missing IndexedDB API and 740×375 landscape layout. Actual quota exhaustion, physical touch and assistive technology remain unverified. The shell currently uses JavaScript routing. Move playback decisions into Blood next.
+## Verified on Windows Edge
+- Build Blood Wasm. Open a dropped file and a multi-file selection. Measure peaks, play, pause, move, select, trim, undo, redo and split.
+- Render a selection, apply silence and undo. Decode downloaded WAV, FLAC, MP3 and AIFF independently. Check the muted mix and alignment after dragging. See CODECS.md.
+- Reopen a saved project after reload. Reject damaged input without removing tracks. Capture with a fake microphone. Exercise 1366×800, 375×740 and 740×375 viewports.
 
-### Player checkpoint — partial
-Blood transition tests cover empty queues, end, repeat and shuffle. Edge passed multi-selection, peak rendering, previous and next, and changing tracks during WAV export without renaming the download. Media Session handlers are registered where available. Physical media controls, background playback, persistent playlists, embedded tags, artwork, gapless playback and a mobile full-screen view remain open.
+## Remaining work
+- Validate physical touch, microphones, headphone monitoring, keyboard accessibility, Firefox, Safari and storage quota failures.
+- Consider multiple clips per lane, edge trimming, snapping, metering, per-track pan and additional DSP. Verify synchronization across long recordings.
+- Bound memory per project. Add cancellable streaming and batch output with independent format checks.
+- Test installation, offline reload, cache upgrades and native Blood host integration before packaging.

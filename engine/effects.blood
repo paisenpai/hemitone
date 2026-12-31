@@ -1,0 +1,14 @@
+namespace engine
+
+// Process one channel block. Position and duration refer to the whole selection.
+@export("hemora_effect")
+pub fn hemora_effect(mut samples: [f32], start: u32, total: u32, mode: u32, factor: f32) -> bool {
+    if total < 2 || start.to_u64() + samples.len() > total.to_u64() { return false }
+    if mode > 3 || factor < 0.0 { return false }
+    for i in 0..samples.len() {
+        let progress = (start.to_u64() + i).to_f32() / (total - 1).to_f32()
+        let gain = if mode == 1 { progress } else if mode == 2 { 1.0 - progress } else { factor }
+        samples[i] = samples[i] * gain
+    }
+    true
+}

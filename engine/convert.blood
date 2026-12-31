@@ -1,0 +1,10 @@
+namespace engine
+
+// Encode signed interleaved little-endian PCM into a separate host buffer.
+@export("hemora_flac")
+pub fn hemora_flac(pcm: [u8], mut output: [u8], rate: u32, channels: u8) -> u32 {
+    let format = flac.Format { sample_rate: rate, channels, bits_per_sample: 16 }
+    let data = flac.encode(format, pcm) ?? return 0
+    if data.len() > output.len() { return 0 }
+    output.copy_bytes(data).to_u32()
+}

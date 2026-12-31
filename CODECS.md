@@ -1,21 +1,21 @@
-# Codec evidence
+# Editor codec support
 
-Windows Edge 159.0.4402.78, FFmpeg-generated stereo 440 Hz test tones. Playback used HTMLAudioElement. Decode used OfflineAudioContext separately. Export checked downloaded RIFF fields, length and frequency. Encoder probes use WebCodecs AudioEncoder with 100 ms stereo silence at 48 kHz and 128 kb/s. Unsupported means that configuration failed. It makes no claim about other platforms.
+The Windows Edge 159 browser suite imported FFmpeg-generated WAV, MP3, FLAC, Ogg Vorbis, Ogg Opus, M4A AAC and ADTS AAC. Input decoding is browser-dependent. AIFF input failed the original Edge probe. AIFF output works independently.
 
-| Input | Play | Decode | Input to WAV | Encoder for input format |
-|---|---|---|---|---|
-| MP3 | yes | yes | yes | mp3 unsupported |
-| WAV PCM16 | yes | yes | yes | Blood verified, pcm-s16 probe unsupported |
-| FLAC | yes | yes | yes | flac unsupported, Blood package untested |
-| Ogg Vorbis | yes | yes | yes | vorbis unsupported |
-| Ogg Opus | yes | yes | yes | opus emitted 18 bytes, no muxer |
-| M4A AAC-LC | yes | yes | yes | mp4a.40.2 emitted 1,021 bytes, no MP4 muxer |
-| ADTS AAC | yes | yes | yes | same AAC probe, no ADTS writer |
-| AIFF PCM | no | no | no | no AIFF writer or container probe |
+| Output | Implementation | Verified results |
+|---|---|---|
+| WAV | Blood PCM16 little endian | 48 kHz mono, 44.1 kHz stereo selection |
+| FLAC | Blood flac 0.1.0 over PCM16 | 48 kHz mono, 44.1 kHz stereo mix with leading silence |
+| AIFF | Worker PCM16 big endian | 48 kHz mono |
+| MP3 | LAME JavaScript encoder | 48 kHz mono at 192 kbps, 3.024 s for a 3 s source |
 
-Only WAV files can be exported. Raw packets do not establish container support. Output is mono or stereo PCM16 at 44.1 kHz without tags or artwork. The displayed MIME type comes from the browser and is not a codec identification.
+FFprobe checked stream properties and FFmpeg independently decoded downloaded files. The tone check counts zero crossings. The UI offers 32, 44.1 and 48 kHz, mono or stereo, and 128/192/256/320 kbps for MP3. The suite samples the matrix. It does not verify every combination. MP3 can include encoder delay and padding.
 
-## Dependencies and distribution
-No external codec binary is shipped. Blood is MIT. Browser/OS implementations vary. FFmpeg is an external fixture generator only, with [build-dependent terms](https://ffmpeg.org/legal.html). Playwright Core 1.66.1 is Apache-2.0 and test-only.
+Editing uses 44.1 kHz float samples. Exporting at a higher rate cannot recover lost frequencies. FLAC encodes the rendered 16-bit signal losslessly. Decoding, mixing, clipping and quantization can change the original. No tag or artwork passthrough. AAC, Opus and Vorbis export are unavailable.
 
-Before adding codecs, check the exact revision and its dependencies. Candidates include MIT Blood flac, [Xiph libraries](https://www.xiph.org/licenses/) for Vorbis and Opus and [LAME](https://lame.sourceforge.io/) for MP3 under LGPL with relinking obligations to assess for Wasm. Review AAC patent and distribution terms separately before shipping an encoder. AIFF needs big-endian PCM and container handling. No candidate library is approved for redistribution by this experiment.
+Imports accept up to 128 MiB and ten minutes per file, mono or stereo. Exports are capped at ten minutes per render. Decoding occurs before duration checks. Several large files or FLAC jobs may exhaust memory earlier.
+
+## Dependencies
+- [Blood and flac](https://github.com/anomalyco/blood/tree/v0.0.29/pkg/flac) MIT, pinned in engine/package.lock. See BLOOD-LICENSE.txt.
+- [LAME](https://lame.sourceforge.io/) through [@breezystack/lamejs](https://github.com/shijinyu/lamejs) 1.2.7, declared LGPL-3.0. The npm module is installed separately, served unmodified and replaceable. Retain its license and provide corresponding source if redistributing it. Review distribution obligations before packaging.
+- Playwright Core 1.66.1 is Apache-2.0, test only. FFmpeg and ffprobe are external test utilities with [build-dependent terms](https://ffmpeg.org/legal.html).
