@@ -10,3 +10,6 @@
 Keep the engine independent of DOM and filesystem. Move queue transitions, edit plans and DSP into Blood. Let a browser adapter manage IndexedDB transactions for library records and preferences, OPFS for opt-in copies, object URLs and Media Session. Keep service worker cache limited to versioned application assets. Never cache selected files implicitly.
 
 For large conversions replace whole-buffer decode with a demuxer and bounded frame pipeline. Carry job IDs, frame counts and cancellation to an output sink. Finalize headers only after success. Native adapters must emit explicit little-endian fields on big-endian targets. Run the same golden samples for Wasm and native builds.
+
+## Foundation update
+web/workspace.js now routes six hash views around one media element. Preferences use localStorage. Only Save current file writes a File copy to IndexedDB hemora/files. Remove deletes that copy. Unavailable IndexedDB leaves playback usable. The current list reads every saved File handle on refresh and is intended for small collections.

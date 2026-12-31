@@ -19,3 +19,6 @@ npm run build
 Stop the local server first. Install Edge, FFmpeg with libmp3lame, libvorbis, libopus and AAC, and Node 22. Run `npm ci` then `npm test`. Set BROWSER=chrome to try installed Chrome. The suite uses test tones, writes temporary fixtures and screenshots under tests/tmp and prints the browser codec matrix. Browser dependencies are development-only. Rebuild and repeat before committing changes to engine/.
 
 See [feasibility](FEASIBILITY.md), [architecture](ARCHITECTURE.md), [codec evidence](CODECS.md) and [milestones](ROADMAP.md). MIT. See [Blood notice](BLOOD-LICENSE.txt).
+
+## Library and settings
+Use Library to save a copy explicitly or remove it. Browser site-data clearing or eviction may remove all saved copies. Settings remembers volume, speed and reduced graphics locally. Tools shows file properties including the browser-reported modification time. Installed offline mode is pending.

@@ -1,9 +1,11 @@
+import {workspace} from './workspace.js'
 const $ = selector => document.querySelector(selector)
 const audio = $('audio'), play = $('#play'), seek = $('#seek'), save = $('#save')
 const picker = $('input[type=file]'), drop = $('#drop')
 const tell = text => $('[role=status]').textContent = text
 const clock = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0')
 let current, busy = false
+const update = workspace(audio, openFile, () => current)
 
 $('#pick').onclick = () => picker.click()
 picker.onchange = () => {
@@ -26,6 +28,7 @@ function openFile(file) {
   audio.pause()
   URL.revokeObjectURL(audio.src)
   current = file
+  update(null)
   play.disabled = seek.disabled = save.disabled = true
   seek.value = 0
   $('#now').textContent = $('#end').textContent = '0:00'
@@ -38,11 +41,13 @@ audio.onloadedmetadata = () => {
   if (!Number.isFinite(audio.duration) || !audio.duration) return audio.onerror()
   $('#end').textContent = clock(audio.duration)
   seek.max = audio.duration
+  update(current)
   play.disabled = seek.disabled = false
   save.disabled = current.size > 32*1024**2 || audio.duration > 180
   tell(save.disabled ? 'Export supports files up to 32 MiB and 3 minutes.' : '')
 }
 audio.onerror = () => {
+  update(null)
   play.disabled = seek.disabled = save.disabled = true
   tell('Unsupported or damaged audio. Choose another file.')
 }

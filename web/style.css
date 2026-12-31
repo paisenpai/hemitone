@@ -50,3 +50,28 @@ header div{height:64px}strong{font-size:15px;letter-spacing:2px;gap:6px}strong s
 #save{width:100%;margin-top:5px}small{font-size:12px}h2{font-size:15px}
 #hint{font-size:13px}p{margin-bottom:21px}#panel{margin-top:14px}
 }
+[hidden]{display:none!important}
+nav{position:absolute;left:0;top:78px;padding:24px 14px;width:178px;display:grid;gap:6px}
+nav a,#collapse{color:#b9b7c0;padding:13px 18px;text-decoration:none;font-weight:500;font-size:15px;border-radius:10px}
+#collapse{background:none;justify-self:start;font-size:20px}
+nav a:hover{background:#222228}
+nav a[aria-current=page]{background:#341a24;color:#ff7993}
+.closed nav a{display:none}
+.sub{padding:24px;overflow-wrap:anywhere}
+.sub p{margin:12px 0}
+.sub label,#tracks>div{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
+.sub input{max-width:45%;height:24px}
+.sub select{padding:10px;border-radius:8px}
+#tracks button{margin-top:12px;background:#303037;overflow-wrap:anywhere;min-height:44px;height:auto;padding:12px}
+#tracks button:last-child{color:#ff8196}
+@media(max-width:1250px){
+nav{position:static;width:100%;display:flex;overflow:auto;padding:8px 4%}
+#collapse{display:none}.closed nav a{display:block}
+nav a{padding:13px;font-size:14px}
+main{margin-top:16px}
+}
+@media(max-width:600px){
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:0;text-align:center}
+#drop{height:170px}
+.sub{padding:16px}
+}

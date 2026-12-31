@@ -7,9 +7,25 @@
 <link rel="stylesheet" href="style.css">
 <header><div><strong><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 16v9m8-17v24m8-29v34m8-26v18m8-13v8"/></svg>HEMORA</strong>
 <span><svg viewBox="0 0 24 24"><path d="M12 2L3 6v6q1 7 9 10 8-3 9-10V6Z M8 12l3 3 5-6"/></svg>On-device only</span></div></header>
+<nav aria-label="Workspace">
+<button id="collapse" aria-label="Toggle navigation" aria-expanded="true">☰</button>
+<a href="#home">Home</a><a href="#library">Library</a><a href="#player">Player</a><a href="#converter">Converter</a><a href="#tools">Tools</a><a href="#settings">Settings</a>
+</nav>
 <main>
 <h1>Audio workspace</h1>
-<p>Sound flows. Formats follow.</p>
+<p id="intro">Sound flows. Formats follow.</p>
+<section class="sub" id="libraryView" hidden>
+<h2>Saved on this device</h2>
+<p id="storage" role="note"></p>
+<button id="keep" disabled>Save current file</button>
+<div id="tracks"></div>
+</section>
+<section class="sub" id="settingsView" hidden>
+<label>Playback speed <select id="speed"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
+<label>Volume <input type="range" id="volume" value="1" min="0" max="1" step=".01"></label>
+<label>Reduce graphics <input type="checkbox" id="simple"></label>
+</section>
+<section class="sub" id="toolsView" hidden><h2>File information</h2><p id="inspect">Open a file to inspect it.</p></section>
 <section id="drop">
 <canvas aria-hidden="true"></canvas>
 <div class="center">
