@@ -1,8 +1,13 @@
 import {processBuffer,rate,schedule,render} from './audio.js'
+import {menuBar} from './menus.js'
 import {projects} from './projects.js'
 
 const $ = id => document.getElementById(id)
 const icons = {
+  close:'M6 6l12 12M18 6 6 18',
+  recent:'M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5M12 7v5l4 2',
+  star:'M12 2l3 6.5 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5-5 7-1Z',
+  audio:'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
   folder:'M3 19V5h6l2 3h10v11zM3 11h18',
   record:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10a7 7 0 0 0 14 0M12 17v5M8 22h8',
   fx:'M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11M9 4v4h4V4ZM14 10v4h4v-4ZM6 16v4h4v-4Z',
@@ -28,16 +33,20 @@ for (const el of document.querySelectorAll('[data-i]')) {
   el.insertAdjacentHTML('afterbegin',icon(el.dataset.i))
   if (el.title) el.setAttribute('aria-label',el.title)
 }
-const art = document.querySelector('#empty canvas').getContext('2d')
-for (let x=0;x<740;x+=8) {
-  const a = x/740
-  const h = 2+Math.sin(Math.PI*a)**1.6*(26+56*Math.sin(a*16)**4+12*Math.cos(a*90))
-  art.fillStyle='rgba(255,63,99,'+(.2+.8*Math.sin(Math.PI*a))+')'
+const art = document.querySelector('.drop-glass canvas').getContext('2d')
+const ruby=art.createLinearGradient(0,0,0,148)
+for(const [stop,color] of [[0,'#fff2ef'],[.28,'#ff9b98'],[.55,'#fa3242'],[1,'#a30011']])
+  ruby.addColorStop(stop,color)
+art.fillStyle=ruby
+for(let x=0;x<480;x+=10) {
+  const a=(x+3)/480
+  const h=3+Math.sin(Math.PI*a)**1.6*(18+44*Math.sin(a*16)**4+8*Math.cos(a*90))
+  art.globalAlpha=.15+.85*Math.sin(Math.PI*a)
   art.beginPath()
-  art.roundRect(x,100-h,4,2*h,2)
+  art.roundRect(x,74-h,6,2*h,3)
   art.fill()
 }
-const colors=['#fa6485','#56cabe','#b291ff','#efad60','#73b7ff']
+const colors=['#ff5761','#62c7ba','#b69afb','#efad60','#73b7ff']
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
 const pad=n=>String(n).padStart(2,'0')
 function clock(s) {
@@ -45,12 +54,84 @@ function clock(s) {
   return pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60)+'.'+String(ms%1000).padStart(3,'0')
 }
 let tracks=[],active=0,cursor=0,range=null,scale=1,side=0
-let ctx,playing,loop=false,loading=false,serial=0
+let ctx,playing,loop=false,loading=false,serial=0,applying=false
+let storedCursor=null,showClipping=false
 const past=[],future=[]
 const duration=()=>Math.max(0,...tracks.map(t=>t.start+t.length))
 const volume=()=>+$('master').value/100
-const hint=message=>$('hint').textContent=message
-const snapshot=()=>({tracks:tracks.map(t=>({...t})),active,cursor,range,name:$('name').value,master:$('master').value})
+const hint=message=>{
+  $('hint').textContent=message
+  $('hint').classList.toggle('ready',message==='Ready')
+}
+const timingDefaults={bpm:120,beats:4,beatUnit:4,division:'8',snap:false}
+let timing={...timingDefaults}
+const snapshot=()=>({tracks:tracks.map(t=>({...t})),active,cursor,range,name:$('name').value,master:$('master').value,timing:{...timing}})
+function useTiming(values) {
+  timing={...timingDefaults,...values}
+  for(const id of ['bpm','beats','beatUnit','division']) $(id).value=timing[id]
+  $('snap').checked=timing.snap
+}
+const beatSeconds=()=>240/timing.bpm/timing.beatUnit
+const barSeconds=()=>beatSeconds()*timing.beats
+function interval() {
+  if(timing.division==='bar') return barSeconds()
+  if(timing.division==='beat') return beatSeconds()
+  return 240/timing.bpm/Number(timing.division)
+}
+function snapTime(time) {
+  return timing.snap?Math.round(time/interval())*interval():time
+}
+function formatTime(time) {
+  const ms=Math.round(time*1000)
+  return pad(Math.floor(ms/3600000))+':'+clock(ms%3600000/1000)
+}
+function readTime(text) {
+  const parts=text.trim().split(':')
+  if(parts.length>3 || !parts.every((s,i)=>i===parts.length-1 ? /^\d+(\.\d{1,3})?$/.test(s) : /^\d+$/.test(s))) return NaN
+  if(parts.slice(1).some(s=>Number(s)>=60)) return NaN
+  return parts.reduce((time,s)=>time*60+Number(s),0)
+}
+function syncSelection() {
+  const [start,end]=range||[cursor,cursor]
+  $('fromTime').value=formatTime(start)
+  $('toTime').value=formatTime(end)
+}
+for(const field of [$('fromTime'),$('toTime')]) {
+  field.onfocus=()=>{pause();field.select()}
+  field.onkeydown=e=>{
+    if(e.key==='Escape') syncSelection()
+    if(e.key==='Enter' || e.key==='Escape') {
+      e.preventDefault()
+      field.blur()
+    }
+  }
+  field.onchange=()=>{
+    const value=readTime(field.value)
+    if(!Number.isFinite(value)) {
+      hint('Enter seconds or hh:mm:ss.sss')
+      return syncSelection()
+    }
+    const time=clamp(value,0,duration())
+    hint('Ready')
+    const [start,end]=range||[cursor,cursor]
+    if(field.id==='fromTime') selectTime(time,Math.max(time,end))
+    else selectTime(Math.min(time,start),time)
+  }
+}
+$('gridOptions').onchange=e=>{
+  const el=e.target
+  if(!el.validity.valid || !el.value) return useTiming(timing)
+  const value=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value
+  if(String(timing[el.id])===String(value)) return
+  checkpoint()
+  timing[el.id]=value
+  draw()
+}
+$('gridOptions').onkeydown=e=>{if(e.key==='Enter') e.target.blur()}
+$('timingToggle').onclick=()=>{
+  const show=$('timing').classList.toggle('expanded')
+  $('timingToggle').setAttribute('aria-expanded',String(show))
+}
 function checkpoint() {
   past.push(snapshot())
   if (past.length>30) past.shift()
@@ -64,6 +145,7 @@ function restore(from,to) {
   ;({tracks,active,cursor,range}=state)
   $('name').value=state.name
   $('master').value=state.master
+  useTiming(state.timing)
   levels()
   draw()
 }
@@ -72,7 +154,7 @@ $('redo').onclick=()=>restore(future,past)
 
 function paintCursor() {
   $('cursor').style.left=cursor*scale+'px'
-  $('time').value=clock(cursor)
+  $('time').value=formatTime(cursor)
   const t=tracks[active]
   $('split').disabled=!t || cursor<=t.start || cursor>=t.start+t.length
 }
@@ -83,11 +165,12 @@ function update() {
     $('selection').style.left=range[0]*scale+'px'
     $('selection').style.width=(range[1]-range[0])*scale+'px'
   }
-  $('range').value=(range || [cursor,cursor]).map(clock).join(' – ')
+  syncSelection()
   $('trim').disabled=!t || !range || range[0]>=t.start+t.length || range[1]<=t.start
   $('undo').disabled=!past.length
   $('redo').disabled=!future.length
-  for(const id of ['copy','remove','play','stop','end','start','export','fit','effects']) $(id).disabled=!tracks.length
+  for(const id of ['copy','remove','play','stop','end','start','export','fit']) $(id).disabled=!tracks.length
+  $('effects').disabled=applying || !tracks.length
   $('empty').hidden=!!tracks.length
   $('count').textContent=tracks.length
   $('duration').textContent='Duration '+clock(duration())
@@ -105,7 +188,7 @@ function pause() {
 }
 function tick() {
   if(!playing) return
-  cursor=playing.from+ctx.currentTime-playing.when
+  cursor=playing.from+(ctx.currentTime-playing.when)*playing.speed
   if(cursor>=playing.to) {
     cursor=playing.to
     pause()
@@ -125,7 +208,8 @@ async function play() {
   if(playing || !tracks.length) return
   const [from,to]=range || [0,duration()]
   if(cursor>=to || cursor<from) cursor=from
-  playing={...schedule(ctx,tracks,cursor,to,volume()),from:cursor,to}
+  const speed=$('speed').valueAsNumber
+  playing={...schedule(ctx,tracks,cursor,to,volume(),speed),from:cursor,to,speed}
   $('play').innerHTML=icon('pause')
   $('play').setAttribute('aria-label','Pause (Space)')
   tick()
@@ -145,12 +229,20 @@ function levels() {
   for(const {gain,t} of playing?.sources||[]) gain.gain.value=volume()*t.gain
 }
 $('master').oninput=levels
+$('speed').oninput=()=>{
+  $('speedValue').value=$('speed').valueAsNumber.toFixed(2)+'×'
+  if(!playing) return
+  // Re-cue future clips as well as the currently audible source.
+  cursor=Math.min(playing.to,playing.from+(ctx.currentTime-playing.when)*playing.speed)
+  pause()
+  play()
+}
+$('normal').onclick=()=>{$('speed').value=1;$('speed').oninput()}
 
 function waveform(canvas,t) {
   const w=canvas.width=Math.min(12000,Math.max(1,Math.ceil(t.length*scale*2)))
   canvas.height=220
   const c=canvas.getContext('2d')
-  c.fillStyle=t.color
   const step=t.peaks.length/t.buffer.duration
   for(let x=0;x<w;x++) {
     const lo=(t.offset+x*t.length/w)*step
@@ -158,6 +250,7 @@ function waveform(canvas,t) {
     let peak=0
     for(let j=Math.floor(lo);j<hi && j<t.peaks.length;j++) peak=Math.max(peak,t.peaks[j])
     const h=Math.min(106,peak*104)
+    c.fillStyle=showClipping && peak>=1?'#ffdb48':t.color
     c.fillRect(x,109-h,1,2*h+2)
   }
 }
@@ -170,6 +263,14 @@ function draw() {
   $('surface').style.width=span+side+'px'
   const unit=[.1,.2,.5,1,2,5,10,15,30,60,120,300,600,1200,3600].find(x=>x*scale>=76) || 3600
   $('surface').style.setProperty('--grid',unit*scale+'px')
+  const surface=$('surface')
+  surface.classList.toggle('snapping',timing.snap)
+  if(timing.snap) {
+    // Thin out dense lines when zoomed out without changing edit precision.
+    const spacing=(seconds,min)=>seconds*scale*2**Math.max(0,Math.ceil(Math.log2(min/(seconds*scale))))+'px'
+    surface.style.setProperty('--division',spacing(interval(),6))
+    surface.style.setProperty('--bar',spacing(barSeconds(),24))
+  }
   const ticks=$('ticks')
   ticks.replaceChildren()
   for(let j=0;j*unit*scale/5<span;j++) {
@@ -191,7 +292,7 @@ function draw() {
     get('.title').title=t.name
     get('.handle').textContent='⠿  '+t.name
     get('.handle').title='Drag to move · Arrow keys to nudge'
-    get('small').textContent=(t.buffer.numberOfChannels===1?'Mono':'Stereo')+' · '+clock(t.length).slice(0,5)
+    get('small').textContent=(t.buffer.numberOfChannels===1?'Mono':'Stereo')+' · '+clock(t.length).slice(0,5)+(t.pan<0?' · L':t.pan>0?' · R':'')
     clip.style.left=t.start*scale+'px'
     clip.style.width=Math.max(3,t.length*scale)+'px'
     waveform(get('canvas'),t)
@@ -225,7 +326,9 @@ function draw() {
       e.stopPropagation()
       pause()
       checkpoint()
-      t.start=clamp(t.start+(e.key==='ArrowRight'?.1:-.1),0,3600)
+      const direction=e.key==='ArrowRight'?1:-1
+      const next=timing.snap?(direction===1?Math.floor(t.start/interval()+1e-8)+1:Math.ceil(t.start/interval()-1e-8)-1)*interval():t.start+direction*.1
+      t.start=clamp(next,0,3600)
       cursor=t.start
       active=i
       range=null
@@ -250,18 +353,18 @@ function gesture(event,i,clip) {
   let changed=false
   active=i
   range=null
-  cursor=Math.min(x,duration())
+  cursor=Math.min(snapTime(x),duration())
   update()
   el.onpointermove=e=>{
     const at=position(e)
     if(!changed && Math.abs(at-x)*scale<3) return
     if(moving) {
       if(!changed) checkpoint()
-      t.start=clamp(original+at-x,0,3600)
+      t.start=clamp(snapTime(original+at-x),0,3600)
       clip.style.left=t.start*scale+'px'
       cursor=t.start
     } else {
-      const a=Math.min(x,duration()),b=Math.min(at,duration())
+      const a=Math.min(snapTime(x),duration()),b=Math.min(snapTime(at),duration())
       cursor=Math.min(a,b)
       range=Math.abs(b-a)>.001?[cursor,Math.max(a,b)]:null
     }
@@ -301,7 +404,7 @@ function edit(action) {
   active=clamp(active+Math.max(0,parts.length-1),0,Math.max(0,tracks.length-1))
   range=null
   cursor=Math.min(cursor,duration())
-  hint(tracks.length?'Drag a clip header to move it.':'Ready')
+  hint('Ready')
   draw()
 }
 for(const id of ['remove','split','copy','trim']) $(id).onclick=()=>edit(id)
@@ -338,7 +441,7 @@ async function load(files,at=0) {
   loading=false
   $('add').disabled=$('import').disabled=false
   $('projects').disabled=false
-  hint(failed.length?'Could not open '+failed.join(', '):'Drag the header to move · Drag the wave to select')
+  hint(failed.length?'Could not open '+failed.join(', '):'Ready')
 }
 $('files').onchange=()=>{
   load([...$('files').files])
@@ -351,12 +454,17 @@ window.ondragleave=e=>{if(!e.relatedTarget) main.classList.remove('over')}
 window.ondrop=e=>{
   e.preventDefault()
   main.classList.remove('over')
-  load([...e.dataTransfer.files],tracks.length && main.contains(e.target)?Math.min(3600,position(e)):0)
+  load([...e.dataTransfer.files],tracks.length && main.contains(e.target)?Math.min(3600,snapTime(position(e))):0)
 }
 $('help').onclick=()=>$('guide').showModal()
 document.onkeydown=e=>{
-  if(document.querySelector('dialog[open]') || e.target.closest('input,select') || e.altKey || recorder) return
+  if(document.querySelector('dialog[open],#fx:popover-open') || e.target.closest('input,select') || e.altKey || recorder) return
   const key=e.key.toLowerCase()
+  if((e.ctrlKey||e.metaKey) && key==='a' && tracks.length) {
+    e.preventDefault()
+    selectTime(0,duration())
+    return
+  }
   if(key===' ' && e.target.closest('button') && e.target.matches(':focus-visible')) return
   const action=(e.ctrlKey||e.metaKey)?{z:e.shiftKey?'redo':'undo',y:'redo',d:'copy'}[key]:
     {' ':'play',home:'start',end:'end',s:'split',t:'trim',delete:'remove',backspace:'remove',f:'fit','+':'in','=':'in','-':'out'}[key]
@@ -370,7 +478,7 @@ document.onkeydown=e=>{
 function options() {
   const mp3=$('format').value==='mp3'
   $('quality').hidden=!mp3
-  $('note').textContent=(mp3?'Bitrate in kbps':'16-bit PCM')+' · Maximum 10 minutes. Original files stay unchanged.'
+  $('note').textContent=(mp3?'Bitrate in kbps':'16-bit PCM')+' · 10 min max'
 }
 $('format').onchange=options
 $('export').onclick=()=>{
@@ -415,58 +523,25 @@ $('settings').querySelector('form').onsubmit=async event=>{
 }
 draw()
 
-$('effects').onclick=()=>{
-  pause()
-  $('target').textContent=tracks[active].name+' · '+(range?'Selected range':'Entire clip')
-  $('fx').showModal()
-}
-document.querySelectorAll('#choices button').forEach((button,mode)=>{
-  button.onclick=async()=>{
-    const t=tracks[active]
-    const from=Math.max(0,Math.round(((range?.[0]??t.start)-t.start)*rate))
-    const to=Math.min(Math.round(t.length*rate),Math.round(((range?.[1]??(t.start+t.length))-t.start)*rate))
-    const controls=$('fx').querySelectorAll('button')
-    for(const el of controls) el.disabled=true
-    $('fx').oncancel=e=>e.preventDefault()
-    $('target').textContent='Applying '+button.textContent+'…'
-    try {
-      const offset=Math.round(t.offset*rate)
-      const length=Math.min(Math.round(t.length*rate),t.buffer.length-offset)
-      const buffer=new AudioBuffer({numberOfChannels:t.buffer.numberOfChannels,length,sampleRate:rate})
-      for(let i=0;i<buffer.numberOfChannels;i++)
-        t.buffer.copyFromChannel(buffer.getChannelData(i),i,offset)
-      const result=await processBuffer(buffer,'peaks',null,{from,to,mode})
-      result.planes.forEach((plane,i)=>buffer.copyToChannel(plane,i))
-      checkpoint()
-      Object.assign(t,{buffer,peaks:result.peaks,offset:0,length:buffer.duration})
-      $('fx').close()
-      hint(button.textContent+' applied · Ctrl+Z to undo')
-      draw()
-    } catch(error) {
-      $('target').textContent=error.message
-    } finally {
-      $('fx').oncancel=null
-      for(const el of controls) el.disabled=false
-    }
-  }
-})
-
 const mic=$('record')
 mic.hidden=!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 let recorder
-projects(snapshot,load,state=>{
+const saveCopy=projects(snapshot,load,pause,state=>{
   pause()
   checkpoint()
   tracks=state.tracks
+  storedCursor=null
+  useTiming(state.timing)
   active=state.active
   $('name').value=state.name
   $('master').value=state.master
-  cursor=0
-  range=null
+  cursor=state.cursor??0
+  range=state.range??null
   levels()
-  $('fit').click()
+  $('zoom').value=0
+  $('scroll').scrollLeft=0
   draw()
-  hint('Project opened')
+  hint(tracks.length?'Project opened':'Ready')
 })
 mic.onclick=async()=>{
   if(recorder) {
@@ -491,7 +566,7 @@ mic.onclick=async()=>{
       stream.getTracks().forEach(track=>track.stop())
       const file=new File(chunks,'Recording '+(serial+1),{type:recorder.mimeType})
       recorder=null
-      mic.innerHTML=icon('record')
+      mic.innerHTML=icon('record')+'<span>Record</span>'
       mic.title='Record microphone'
       mic.setAttribute('aria-label',mic.title)
       mic.setAttribute('aria-pressed','false')
@@ -501,7 +576,7 @@ mic.onclick=async()=>{
       else hint('No audio captured.')
     }
     recorder.start(1000)
-    mic.innerHTML=icon('stop')
+    mic.innerHTML=icon('stop')+'<span>Finish</span>'
     mic.title='Stop recording'
     mic.setAttribute('aria-label',mic.title)
     mic.setAttribute('aria-pressed','true')
@@ -515,3 +590,440 @@ mic.onclick=async()=>{
     mic.disabled=false
   }
 }
+
+// Empty workspace only. Draw a field of fine threads, then sample the field
+// through the rounded edge of the import control. No continuous render loop.
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)')
+let still=false
+function syncMotion() {
+  $('empty').classList.toggle('paused',still || document.hidden)
+}
+document.addEventListener('visibilitychange',syncMotion)
+syncMotion()
+function setupGlass() {
+  const panel=document.querySelector('.drop-glass')
+  const canvas=$('silk')
+  const reduce=matchMedia('(prefers-reduced-transparency: reduce)')
+  const interactive=matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)')
+  for (const surface of document.querySelectorAll('.group,.drop-glass')) {
+    surface.addEventListener('pointermove',e=>{
+      if (!interactive.matches || reduce.matches) return
+      const rect=surface.getBoundingClientRect()
+      surface.style.setProperty('--light-x',e.clientX-rect.left+'px')
+      surface.style.setProperty('--light-y',e.clientY-rect.top+'px')
+    })
+  }
+  function paint() {
+    const waves=[$('tide'),canvas,$('undertow')]
+    if ($('empty').hidden || !canvas.clientWidth || !canvas.clientHeight) {
+      for(const surface of waves) surface.width=surface.height=0
+      return
+    }
+    // Cap backing stores on high-DPI screens. Only the stationary layer
+    // needs a full-resolution glass rim. CSS moves the other two textures.
+    const area=canvas.clientWidth*canvas.clientHeight
+    const ratio=Math.min(2,devicePixelRatio,Math.sqrt(2000000/area))
+    const w=canvas.width=Math.round(canvas.clientWidth*ratio)
+    const h=canvas.height=Math.round(canvas.clientHeight*ratio)
+    const c=canvas.getContext('2d',{willReadFrequently:true})
+    c.fillStyle='#0b090d'
+    c.fillRect(0,0,w,h)
+    const glow=c.createRadialGradient(w*.5,h*.52,0,w*.5,h*.52,Math.max(w,h)*.56)
+    glow.addColorStop(0,'#530513')
+    glow.addColorStop(.55,'#260810')
+    glow.addColorStop(1,'#0b090d')
+    c.fillStyle=glow
+    c.fillRect(0,0,w,h)
+    const mobile=w<h
+    const amplitude=Math.min(h*.3,w*.24)
+    for(let layer=0;layer<3;layer++) {
+      const surface=waves[layer]
+      if(surface!==canvas) {
+        const density=Math.min(ratio,Math.sqrt(1000000/area))
+        surface.width=Math.round(canvas.clientWidth*density)
+        surface.height=Math.round(canvas.clientHeight*density)
+      }
+      const ink=surface.getContext('2d')
+      ink.save()
+      ink.scale(surface.width/w,surface.height/h)
+      ink.globalCompositeOperation='lighter'
+      const path=new Path2D()
+      for(let i=0;i<96;i++) {
+        const k=i/95
+        for(let j=0;j<=360;j++) {
+          const u=j/360
+          const x=u*w
+          const a=u*8.6+layer*.94+k*.9
+          const z=Math.sin(a)*(.62+.42*k)+.34*Math.sin(a*1.8-4*k+layer)
+          const y=h*(mobile ? .44 : .49)+amplitude*(z+.75*(k-.5))+(mobile?(u-.5)*h*.63:0)
+          if(j===0) path.moveTo(x,y)
+          else path.lineTo(x,y)
+        }
+      }
+      ink.lineWidth=ratio*.74
+      ink.strokeStyle=['#e719302c','#b3082121','#ff23321a'][layer]
+      ink.stroke(path)
+      ink.restore()
+    }
+    c.globalCompositeOperation='source-over'
+    if(reduce.matches) return
+    const rect=panel.getBoundingClientRect()
+    const box=canvas.getBoundingClientRect()
+    const x0=Math.round((rect.left-box.left)*ratio)
+    const y0=Math.round((rect.top-box.top)*ratio)
+    const width=Math.min(w-x0,Math.round(rect.width*ratio))
+    const height=Math.min(h-y0,Math.round(rect.height*ratio))
+    if(x0<0 || y0<0 || width<=0 || height<=0) return
+    const radius=parseFloat(getComputedStyle(panel).borderRadius)*ratio
+    const edge=Math.min(radius*.65,24*ratio)
+    const src=c.getImageData(x0,y0,width,height)
+    const dst=c.createImageData(width,height)
+    // Signed distance and outward normal of a rounded rectangle.
+    for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+      const dx=x-width/2,dy=y-height/2
+      const qx=Math.abs(dx)-width/2+radius,qy=Math.abs(dy)-height/2+radius
+      const ax=Math.max(qx,0),ay=Math.max(qy,0)
+      const length=Math.hypot(ax,ay)
+      const d=radius-length-Math.min(Math.max(qx,qy),0)
+      const k=(y*width+x)*4
+      if(d<0 || d>edge) {
+        dst.data[k]=src.data[k]
+        dst.data[k+1]=src.data[k+1]
+        dst.data[k+2]=src.data[k+2]
+      } else {
+        const nx=Math.sign(dx)*ax/length,ny=Math.sign(dy)*ay/length
+        const bend=edge*1.35*(1-d/edge)**3
+        const i=(Math.round(y-ny*bend)*width+Math.round(x-nx*bend))*4
+        const light=(.5+.5*Math.cos(2*Math.atan2(ny,nx)-1.4))**3
+        const shine=light*(150*Math.exp(-d/ratio)+23*Math.exp(-d/(6*ratio)))
+        for(let j=0;j<3;j++) dst.data[k+j]=src.data[i+j]+shine
+      }
+      dst.data[k+3]=255
+    }
+    c.putImageData(dst,x0,y0)
+  }
+  const observer=new ResizeObserver(paint)
+  observer.observe(panel)
+  observer.observe(canvas)
+  reduce.addEventListener('change',paint)
+}
+setupGlass()
+
+function details(title,text) {
+  const dialog=$('details')
+  dialog.querySelector('h2').textContent=title
+  dialog.querySelector('p').textContent=text
+  dialog.showModal()
+}
+
+function parameter(title,[label,min,max,value,step],run) {
+  const dialog=$('parameter')
+  const input=$('amount')
+  dialog.querySelector('h2').textContent=title
+  dialog.querySelector('span').textContent=label
+  Object.assign(input,{min,max,step,value})
+  $('bounds').textContent=min+' to '+max
+  $('dismiss').onclick=()=>dialog.close()
+  dialog.querySelector('form').onsubmit=e=>{
+    e.preventDefault()
+    dialog.close()
+    run(input.valueAsNumber)
+  }
+  dialog.showModal()
+  input.select()
+}
+
+let previousEffect
+function effect(name,mode,settings) {
+  const run=value=>applyEffect({name,mode,value})
+  return [name+(settings?'…':''),()=>settings?parameter(name,settings,run):run(0)]
+}
+const groups=[
+  ['Volume and Compression',[
+    effect('Amplify',6,['Gain (dB)',-48,24,3,.1]),
+    effect('Compressor',8,['Threshold (dB), 4:1',-60,-1,-18,1]),
+    effect('Hard Limiter',7,['Ceiling (dB)',-36,0,-1,.1]),
+    effect('Normalize to −1 dB',3)
+  ]],
+  ['Fading',[effect('Fade in',1),effect('Fade out',2)]],
+  ['Pitch and Tempo',[effect('Change Speed and Pitch',20,['Speed (%)',25,400,110,1])]],
+  ['EQ and Filters',[
+    effect('Bass',12,['Gain (dB) at 220 Hz',-18,18,6,.5]),
+    effect('Treble',13,['Gain (dB) at 3.5 kHz',-18,18,4,.5]),
+    effect('High-Pass Filter',11,['Cutoff (Hz)',20,12000,100,1]),
+    effect('Low-Pass Filter',10,['Cutoff (Hz)',20,12000,4000,1]),
+    effect('Notch Filter',17,['Frequency (Hz)',20,16000,60,1])
+  ]],
+  ['Noise Removal and Repair',[
+    effect('Noise Gate',9,['Threshold (dB)',-90,-6,-40,1]),
+    effect('Remove DC Offset',18)
+  ]],
+  ['Delay and Reverb',[
+    effect('Echo',16,['Delay (ms)',10,1000,240,1]),
+    effect('Reverb',19,['Wet level (%)',1,100,30,1])
+  ]],
+  ['Distortion and Modulation',[
+    effect('Soft Distortion',14,['Drive',1,30,4,1]),
+    effect('Tremolo',15,['Frequency (Hz)',.1,20,5,.1])
+  ]],
+  ['Special',[effect('Invert',5),effect('Reverse',4),effect('Silence',0)]]
+]
+
+// Render only the selected interval, then splice it between unchanged samples.
+async function changeSpeed(buffer,from,to,speed) {
+  const length=Math.round((to-from)*100/speed)
+  const total=buffer.length+length-(to-from)
+  if(!length || total>600*rate) throw Error('Result must be under 10 minutes.')
+  const ctx=new OfflineAudioContext(buffer.numberOfChannels,length,rate)
+  const src=ctx.createBufferSource()
+  src.buffer=buffer
+  src.playbackRate.value=speed/100
+  src.connect(ctx.destination)
+  src.start(0,from/rate)
+  const rendered=await ctx.startRendering()
+  const out=new AudioBuffer({numberOfChannels:buffer.numberOfChannels,length:total,sampleRate:rate})
+  for(let i=0;i<out.numberOfChannels;i++) {
+    const data=buffer.getChannelData(i)
+    out.copyToChannel(data.subarray(0,from),i)
+    out.copyToChannel(rendered.getChannelData(i),i,from)
+    if(to<buffer.length) out.copyToChannel(data.subarray(to),i,from+length)
+  }
+  return out
+}
+
+async function applyEffect(action) {
+  const {name,mode,value}=action
+  const t=tracks[active]
+  if(!t || applying) return
+  pause()
+  const selection=range
+  const offset=Math.round(t.offset*rate)
+  const length=Math.min(Math.round(t.length*rate),t.buffer.length-offset)
+  const from=Math.max(0,Math.round(((range?.[0]??t.start)-t.start)*rate))
+  const to=Math.min(length,Math.round(((range?.[1]??(t.start+t.length))-t.start)*rate))
+  if(to-from<2) return hint('Select audio on the active track.')
+  applying=$('effects').disabled=true
+  hint(mode==='analyze'?'Analyzing…':'Applying '+name+'…')
+  try {
+    let buffer=new AudioBuffer({numberOfChannels:t.buffer.numberOfChannels,length,sampleRate:rate})
+    for(let i=0;i<buffer.numberOfChannels;i++) t.buffer.copyFromChannel(buffer.getChannelData(i),i,offset)
+    let peaks
+    if(mode===20) {
+      buffer=await changeSpeed(buffer,from,to,value)
+      peaks=await processBuffer(buffer,'peaks')
+    } else {
+      const result=await processBuffer(buffer,'peaks',null,{from,to,mode,value})
+      if(mode==='analyze') {
+        const db=x=>x?(20*Math.log10(x)).toFixed(2)+' dBFS':'−∞ dBFS'
+        hint('Ready')
+        return details('Audio statistics',[t.name,'Duration  '+clock((to-from)/rate),'Peak  '+db(result.peak),'RMS  '+db(result.rms),'Samples at or above full scale  '+result.clipped].join('\n'))
+      }
+      result.planes.forEach((plane,i)=>buffer.copyToChannel(plane,i))
+      peaks=result.peaks
+    }
+    if(!tracks.includes(t)) return hint('Track changed. Effect canceled.')
+    pause()
+    checkpoint()
+    Object.assign(t,{buffer,peaks,offset:0,length:buffer.duration})
+    if(mode===20) {
+      if(selection && selection===range) range=[t.start+from/rate,t.start+(to+buffer.length-length)/rate]
+      cursor=Math.min(cursor,duration())
+    }
+    previousEffect=action
+    hint(name+' applied · Ctrl+Z to undo')
+    draw()
+  } catch(error) {hint(error.message)}
+  finally {
+    applying=false
+    $('effects').disabled=!tracks.length
+  }
+}
+function repeatEffect() {
+  if(previousEffect) applyEffect(previousEffect)
+}
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='r' && tracks.length && !document.querySelector('dialog[open]')) {
+    e.preventDefault()
+    if(!document.querySelector('#fx:popover-open')) repeatEffect()
+  }
+})
+
+function jump(time) {
+  seek(time)
+  const scroll=$('scroll')
+  scroll.scrollLeft=cursor*scale-(scroll.clientWidth-side)/2
+}
+function selectTime(start,end) {
+  jump(start)
+  range=end>start?[start,end]:null
+  update()
+}
+function selectTrack(i) {
+  const t=tracks[i]
+  active=i
+  selectTime(t.start,t.start+t.length)
+  document.querySelector('.track.active').scrollIntoView({block:'nearest'})
+}
+function changeTracks(change) {
+  pause()
+  checkpoint()
+  change()
+  cursor=Math.min(cursor,duration())
+  if(range && range[1]>duration()) range=null
+  draw()
+}
+
+let creating=false
+function addBuffer(buffer,peaks,name,start) {
+  active=tracks.length
+  tracks.push({name,buffer,peaks,start,offset:0,length:buffer.duration,
+    gain:1,mute:false,solo:false,color:colors[serial++%colors.length]})
+  cursor=start
+  range=null
+}
+
+// Render into a new track. If a project or edit changes during rendering,
+// discard the pending result rather than applying it to another timeline.
+async function createTrack(kind,seconds,channels=1) {
+  if(creating || loading || applying || recorder) return
+  pause()
+  creating=true
+  const at=cursor
+  const original=tracks.slice()
+  const before=snapshot().tracks
+  const mixing=kind==='Mixdown'
+  try {
+    let buffer
+    if(mixing) {
+      buffer=await render(before,0,duration(),1,channels,rate)
+    } else {
+      const frames=Math.round(seconds*rate)
+      if(kind==='Tone' || kind==='Chirp') {
+        const ctx=new OfflineAudioContext(1,frames,rate)
+        const oscillator=ctx.createOscillator(),gain=ctx.createGain()
+        gain.gain.value=.2
+        oscillator.frequency.setValueAtTime(kind==='Tone'?440:100,0)
+        if(kind==='Chirp') oscillator.frequency.exponentialRampToValueAtTime(8000,seconds)
+        oscillator.connect(gain).connect(ctx.destination)
+        oscillator.start()
+        buffer=await ctx.startRendering()
+      } else {
+        buffer=new AudioBuffer({numberOfChannels:channels,length:frames,sampleRate:rate})
+        if(kind==='White Noise') {
+          const samples=buffer.getChannelData(0)
+          for(let i=0;i<samples.length;i++) samples[i]=(Math.random()-.5)*.3
+        }
+      }
+    }
+    const peaks=await processBuffer(buffer,'peaks')
+    if(original.length!==tracks.length || tracks.some((t,i)=>t!==original[i] ||
+      Object.keys(t).some(key=>t[key]!==before[i][key]))) return hint('Timeline changed. Try again.')
+    changeTracks(()=>{
+      if(mixing) for(const t of tracks) {t.mute=true;t.solo=false}
+      addBuffer(buffer,peaks,kind,mixing?0:at)
+    })
+    document.querySelector('.track.active').scrollIntoView({block:'nearest'})
+  } catch(e) {hint(e.message)}
+  finally {creating=false}
+}
+
+menuBar(()=>{
+  const track=tracks[active]
+  const unavailable=!track || applying
+  const busy=loading || applying || creating || !!recorder
+  const click=(label,id,key)=>[label,()=>$(id).click(),key,$(id).disabled || $(id).hidden]
+  const change=(label,fn,disabled=false)=>[label,()=>changeTracks(fn),null,!track || disabled]
+  const group=(label,rows)=>[label,rows,null,rows.every(row=>!row || row[3])]
+  const generator=(name,kind,channels=1)=>[name,()=>parameter(name,['Duration (seconds)',.1,60,3,.1],
+    seconds=>createTrack(kind,seconds,channels)),null,busy]
+  const pan=(label,value)=>change(label,()=>{track.pan=value})
+  const sort=(label,compare)=>change(label,()=>{
+    tracks.sort(compare)
+    active=tracks.indexOf(track)
+  },tracks.length<2)
+  const align=(label,position)=>change(label,()=>{
+    track.start=position
+    cursor=position
+    range=null
+  })
+  const size=(label,height)=>[label,()=>$('tracks').style.setProperty('--track-height',height+'px')]
+  const selectAll=['All',()=>selectTime(0,duration()),'Ctrl+A',!track]
+  const skip=[
+    click('Project Start','start','Home'),click('Project End','end','End'),
+    ['Track Start',()=>jump(track.start),null,!track],
+    ['Track End',()=>jump(track.start+track.length),null,!track],
+    ['Selection Start',()=>jump(range[0]),null,!range],
+    ['Selection End',()=>jump(range[1]),null,!range]
+  ]
+  const mute=[
+    change(track?.mute?'Unmute Track':'Mute Track',()=>{track.mute=!track.mute}),
+    change(track?.solo?'Unsolo Track':'Solo Track',()=>{track.solo=!track.solo}),
+    null,
+    change('Mute All',()=>tracks.forEach(t=>{t.mute=true})),
+    change('Unmute All',()=>tracks.forEach(t=>{t.mute=false;t.solo=false}))
+  ]
+  const canMix=!busy && duration()<=600 && tracks.some(t=>!t.mute && (t.solo || !tracks.some(x=>x.solo)))
+  return {
+    File:[click('Projects…','projects'),click('Import Audio…','import'),['Save a Copy…',saveCopy,'Ctrl+S',!track || $('projects').disabled],null,click('Export Audio…','export')],
+    Edit:[click('Undo','undo','Ctrl+Z'),click('Redo','redo','Ctrl+Shift+Z'),null,click('Split','split','S'),click('Trim to Selection','trim','T'),click('Duplicate','copy','Ctrl+D'),click('Delete','remove','Del')],
+    Select:[
+      selectAll,['None',()=>seek(cursor),null,!range],null,
+      group('Tracks',[
+        ['Entire Track',()=>selectTrack(active),null,!track],
+        ['Previous Track',()=>selectTrack(active-1),null,active===0],
+        ['Next Track',()=>selectTrack(active+1),null,active>=tracks.length-1]
+      ]),
+      group('Region',[
+        ['Start to Cursor',()=>selectTime(0,cursor),null,cursor<=0],
+        ['Cursor to End',()=>selectTime(cursor,duration()),null,cursor>=duration()],
+        ['Stored Cursor to Cursor',()=>selectTime(Math.min(cursor,storedCursor),Math.max(cursor,storedCursor)),null,!track || storedCursor===null || storedCursor>duration() || storedCursor===cursor]
+      ]),null,
+      ['Store Cursor Position',()=>{storedCursor=cursor;hint('Stored '+clock(cursor))},null,!track],
+      ['Recall Cursor Position',()=>jump(storedCursor),null,!track || storedCursor===null || storedCursor>duration()]
+    ],
+    View:[
+      group('Zoom',[click('Zoom In','in','+'),click('Zoom Out','out','−'),click('Fit Project','fit','F')]),
+      group('Track Size',[size('Normal',158),size('Large',220),size('Extra Large',300)]),
+      group('Skip to',skip),null,
+      [showClipping?'Hide Clipping':'Show Clipping in Waveform',()=>{showClipping=!showClipping;draw()}],
+      [still?'Resume Home Waves':'Pause Home Waves',()=>{still=!still;syncMotion()},null,motionPreference.matches]
+    ],
+    Transport:[
+      group('Playing',[click(playing?'Pause':'Play','play','Space'),click('Stop','stop')]),
+      group('Recording',[click(recorder?'Finish Recording':'Record…','record')]),
+      group('Cursor to',skip),
+      group('Looping',[click(loop?'Disable Loop':'Enable Loop','loop'),['Loop Selection',()=>{
+        if(!loop) $('loop').click()
+        pause()
+        cursor=range[0]
+        play()
+      },null,!range]])
+    ],
+    Tracks:[
+      group('Add New',[click('Import Audio…','import'),generator('Mono Silence…','Silence'),generator('Stereo Silence…','Silence',2)]),
+      group('Mix',[
+        ['Mix to New Stereo Track',()=>createTrack('Mixdown',0,2),null,!canMix],
+        ['Mix to New Mono Track',()=>createTrack('Mixdown',0,1),null,!canMix]
+      ]),
+      click('Duplicate Track','copy'),
+      change('Remove Track',()=>{tracks.splice(active,1);active=Math.max(0,Math.min(active,tracks.length-1));range=null}),null,
+      group('Mute/Unmute',mute),
+      group('Pan',[pan('Left',-1),pan('Center',0),pan('Right',1)]),null,
+      group('Align Tracks',[
+        align('Start to Zero',0),align('Start to Cursor',cursor),
+        change('Align All to Zero',()=>tracks.forEach(t=>{t.start=0})),
+        change('Align End to End',()=>{
+          let start=0
+          for(const t of tracks) {t.start=start;start+=t.length}
+          range=null
+        },tracks.length<2 || tracks.reduce((sum,t)=>sum+t.length,0)>3600)
+      ]),
+      group('Sort Tracks',[sort('By Name',(a,b)=>a.name.localeCompare(b.name)),sort('By Start Time',(a,b)=>a.start-b.start)])
+    ],
+    Generate:[generator('Chirp · 100 Hz to 8 kHz','Chirp'),generator('White Noise…','White Noise'),generator('Silence…','Silence'),generator('Tone · 440 Hz','Tone')],
+    Effect:[[previousEffect?'Repeat '+previousEffect.name:'Repeat Last Effect',repeatEffect,'Ctrl+R',unavailable || !previousEffect],null,...groups.map(([label,rows])=>[label,rows,null,unavailable])],
+    Analyze:[['Audio Statistics…',()=>applyEffect({mode:'analyze'}),null,unavailable]],
+    Tools:[['Reset Master Level',()=>{$('master').value=100;levels()}],change('Reset Track Gain',()=>{track.gain=1})],
+    Help:[click('Keyboard Shortcuts','help')]
+  }
+})

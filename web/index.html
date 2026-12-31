@@ -4,17 +4,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Hemora · Audio editor</title>
+<link rel="preload" href="fonts/syne.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <header>
 <strong><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 16v9m8-16v22m9-28v34m9-26v18m8-13v8"/></svg>HEMORA</strong>
-<button id="projects" title="Projects and saved files" data-i="folder"></button>
+<button id="projects" title="Projects and saved files" data-i="folder"><span>Projects</span></button>
 <label class="project"><input id="name" aria-label="Project name" value="Untitled project" maxlength="80"><i data-i="edit"></i></label>
 <div class="space"></div>
-<button id="record" data-i="record" title="Record microphone" aria-label="Record microphone" hidden></button>
+<button id="record" data-i="record" title="Record microphone" aria-label="Record microphone" hidden><span>Record</span></button>
 <button id="import" data-i="import">Import</button>
 <button id="export" data-i="export" class="primary" disabled>Export</button>
 <input id="files" type="file" multiple hidden accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aiff">
 </header>
+<nav id="menus" aria-label="Editor menu" role="menubar"></nav>
 <section class="tools" aria-label="Editor controls">
 <div class="group transport">
 <button id="start" data-i="start" title="Go to start (Home)"></button>
@@ -22,7 +25,7 @@
 <button id="stop" data-i="stop" title="Stop and rewind"></button>
 <button id="end" data-i="end" title="Go to end (End)"></button>
 <button id="loop" data-i="loop" aria-pressed="false" title="Loop playback"></button>
-<output id="time">00:00.000</output>
+<label class="master">Master <input type="range" min="0" max="100" id="master" value="100"><output id="level">100%</output></label>
 </div>
 <div class="group edits">
 <button id="undo" data-i="undo" title="Undo (Ctrl+Z)"></button>
@@ -32,7 +35,7 @@
 <button id="trim" data-i="trim" title="Trim to selection (T)"></button>
 <button id="copy" data-i="copy" title="Duplicate track (Ctrl+D)"></button>
 <button id="remove" data-i="remove" title="Delete selection or track (Delete)"></button>
-<button id="effects" data-i="fx" title="Effects" disabled><span>Effects</span></button>
+<button id="effects" data-i="fx" title="Effects"  aria-haspopup="menu" aria-controls="fx" disabled><span>Effects</span></button>
 </div>
 <div class="group zoom">
 <button id="out" data-i="out" title="Zoom out (-)"></button>
@@ -50,35 +53,97 @@
 </div>
 </div>
 <div id="empty">
-<canvas width="740" height="200" aria-hidden="true"></canvas>
+<canvas id="silk" aria-hidden="true"></canvas>
+<canvas id="tide" aria-hidden="true"></canvas>
+<canvas id="undertow" aria-hidden="true"></canvas>
+<div class="drop-glass">
+<canvas width="480" height="148" aria-hidden="true"></canvas>
 <h1>Drop audio here</h1>
-<p>Each file opens on its own track</p>
 <button data-i="plus" class="primary" id="add">Import audio</button>
 <small>MP3 · WAV · FLAC · OGG · M4A · OPUS</small>
 </div>
+</div>
 </main>
+<section id="timing" aria-label="Timeline controls">
+<div id="gridOptions">
+<label>Tempo<input type="number" id="bpm" min="20" max="400" step="1" value="120" title="Quarter notes per minute"></label>
+<div class="timing-field">Time signature
+<div class="meter">
+<input type="number" id="beats" aria-label="Beats per bar" min="1" max="32" value="4">
+<span>/</span>
+<select id="beatUnit" aria-label="Beat unit"><option>1</option><option>2</option><option selected>4</option><option>8</option><option>16</option><option>32</option></select>
+</div></div>
+<div class="timing-field">
+<label for="snap"><input type="checkbox" id="snap">Snap</label>
+<select id="division" aria-label="Snap interval">
+<option value="bar">Bar</option><option value="beat">Beat</option>
+<option value="1">1/1</option><option value="2">1/2</option><option value="4">1/4</option>
+<option value="8" selected>1/8</option><option value="16">1/16</option><option value="32">1/32</option><option value="64">1/64</option>
+</select></div>
+</div>
+<output id="time" aria-label="Playback position" aria-live="off">00:00:00.000</output>
+<div id="range">
+<label>Start<input id="fromTime" aria-label="Selection start" spellcheck="false" value="00:00:00.000"></label>
+<label>End<input id="toTime" aria-label="Selection end" spellcheck="false" value="00:00:00.000"></label>
+</div>
+<div class="speed">
+<label for="speed">Speed <output id="speedValue">1.00×</output></label>
+<input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Playback speed">
+<button id="normal" title="Reset playback speed" data-i="undo"></button>
+</div>
+<button id="timingToggle" aria-expanded="false" aria-controls="gridOptions range">Timing</button>
+</section>
 <aside>
-<div id="hint" role="status">Ready</div>
-<label>Selection <output id="range">00:00.000 – 00:00.000</output></label>
-<label>Master <input type="range" min="0" max="100" id="master" value="100"><output id="level">100%</output></label>
+<div id="hint" class="ready" role="status">Ready</div>
 </aside>
 <footer><span data-i="shield">Local processing</span><span id="duration">Duration 00:00.000</span><span>44.1 kHz</span><button id="help" data-i="keyboard">Shortcuts</button></footer>
-<dialog id="library">
-<h2>Local projects</h2>
-<input id="title" maxlength="80" aria-label="Save project as">
-<div class="buttons"><button id="new">New project</button><button id="store" class="primary">Save a copy</button></div>
-<p id="storage">Saved copies stay in this browser.</p>
-<div id="saved"></div>
-<form method="dialog"><button>Close</button></form>
-</dialog>
-<dialog id="fx">
-<h2>Effects</h2><p id="target"></p>
-<div id="choices">
-<button>Silence</button><button>Fade in</button><button>Fade out</button>
-<button>Normalize to −1 dB</button><button>Reverse</button>
+<dialog id="library" aria-labelledby="libraryTitle">
+<div class="library-head">
+<h2 id="libraryTitle">Projects</h2>
+<button id="new" data-i="plus">New</button>
+<button id="saveProject" class="primary">Save a copy</button>
+<button id="leave" title="Close projects" data-i="close"></button>
 </div>
-<form method="dialog"><button>Cancel</button></form>
+<div class="categories" role="group" aria-label="Collections">
+<button data-i="recent">Recent</button>
+<button data-i="star">Starred</button>
+<button data-i="audio">Audio files</button>
+</div>
+<div id="browse">
+<div id="rail" role="listbox" aria-label="Saved items" tabindex="0" autofocus><div id="saved"></div></div>
+<div id="preview">
+<div id="itemName"></div>
+<canvas id="overview" width="720" height="180" aria-label="Track waveforms"></canvas>
+<div id="summary"></div>
+<div class="buttons">
+<button class="primary" id="openItem">Open</button>
+<button id="favorite" title="Star project" data-i="star"></button>
+<button id="deleteItem" title="Delete saved copy" data-i="remove"></button>
+</div>
+</div>
+<div id="noItems" hidden><i data-i="folder"></i><h3></h3><button id="firstAction"></button></div>
+</div>
+<div class="library-foot"><span id="storage" role="status"></span><span id="instructions">← → Collections &nbsp; ↑ ↓ Browse &nbsp; Enter Open</span></div>
 </dialog>
+<dialog id="saveAs" aria-labelledby="saveTitle">
+<form>
+<h2 id="saveTitle">Save a copy</h2>
+<input id="title" maxlength="80" aria-label="Project name" required>
+<p id="saveError" role="alert"></p>
+<div class="buttons"><button type="button" id="cancelSave">Cancel</button><button id="store" class="primary">Save</button></div>
+</form>
+</dialog>
+<div id="fx" role="menu" popover="manual"></div>
+<div id="flyout" role="menu" popover="manual"></div>
+<dialog id="parameter">
+<form>
+<h2></h2>
+<label><span></span><input type="number" id="amount" required></label>
+<p id="bounds"></p>
+<div class="buttons"><button id="dismiss" type="button">Cancel</button><button class="primary" id="apply">Apply</button></div>
+</form>
+</dialog>
+<dialog id="details"><h2></h2><p></p><form method="dialog"><button>Close</button></form></dialog>
 <dialog id="settings">
 <form>
 <h2>Export audio</h2>
@@ -93,7 +158,10 @@
 </dialog>
 <dialog id="guide"><h2>Editor shortcuts</h2>
 <p>Drag a clip header to move it. Drag across a waveform to select time. Split creates a separate track. Delete leaves a gap.</p>
-<pre>Space          Play / pause
+<pre>Ctrl S         Save a project copy
+Ctrl R         Repeat last effect
+Ctrl A         Select entire project
+Space          Play / pause
 Home / End     Jump to edge
 ← / →          Seek one second
 S / T          Split / trim

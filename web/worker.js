@@ -6,14 +6,38 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
     e.__wasm_call_ctors?.()
     const count = planes.length, frames = planes[0].length
     const size = frames * count * 2
-    const ptr = e.blood_alloc(block * 8, 16) >>> 0
+    const ptr = e.blood_alloc(block * 8 + (rate+4)*4, 16) >>> 0
     if (!ptr || !e.hemora_header(ptr,11,rate,count,size)) throw Error('Invalid parameters')
     const memory = e.memory.buffer
     const dest = ptr + block * 4
     const input = new Float32Array(memory,ptr,block)
     if (effect) {
-      const {from,to,mode}=effect
+      const {from,to,mode,value}=effect
       if (to-from<2 || from<0 || to>frames) throw Error('Select a longer range on this track.')
+      if(mode==='analyze') {
+        let peak=0,energy=0,clipped=0
+        for(const plane of planes) for(let i=from;i<to;i++) {
+          const magnitude=Math.abs(plane[i])
+          peak=Math.max(peak,magnitude)
+          energy+=magnitude*magnitude
+          if(magnitude>=1) clipped++
+        }
+        postMessage({peak,rms:Math.sqrt(energy/((to-from)*count)),clipped})
+        return
+      }
+      function filter(segment,id,amount,coefficient=0,delay=0) {
+        const length=4+Math.round(rate*delay)
+        const state=new Float32Array(memory,dest,length)
+        state.fill(0)
+        if(id===8) state[1]=1
+        for(let i=0;i<segment.length;i+=block) {
+          const chunk=segment.subarray(i,i+block)
+          input.set(chunk)
+          if(!e.hemora_filter(ptr,chunk.length,dest,length,id,amount,coefficient))
+            throw Error('Invalid filter settings')
+          chunk.set(input.subarray(0,chunk.length))
+        }
+      }
       let maximum=0
       if (mode===3) {
         for(const plane of planes)
@@ -21,7 +45,34 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
       }
       const factor=maximum>0 ? .89125094/maximum : 0
       for(const plane of planes) {
-        if(mode===4) plane.subarray(from,to).reverse()
+        const segment=plane.subarray(from,to)
+        if(mode===4) segment.reverse()
+        else if(mode===19) {
+          // Parallel feedback delays, with the wet signal confined to the selection.
+          const dry=segment.slice()
+          const line=new Float32Array(dry.length)
+          for(const delay of [.0297,.0371,.0411,.0437]) {
+            line.set(dry)
+            filter(line,16,value/400,.72,delay)
+            for(let i=0;i<segment.length;i++) segment[i]+=line[i]-dry[i]
+          }
+        } else if(mode>=5) {
+          let amount=value,coefficient=0,delay=0
+          if(mode>=6 && mode<=9) {
+            amount=10**(value/20)
+            coefficient=Math.exp(-1/(rate*.08))
+          }
+          if(mode>=10 && mode<=13) {
+            const hz=mode===12?220:mode===13?3500:value
+            coefficient=1-Math.exp(-2*Math.PI*hz/rate)
+            if(mode>=12) amount=10**(value/20)
+          }
+          if(mode===15) {amount=.7;coefficient=value/rate}
+          if(mode===16) {amount=.45;coefficient=.4;delay=value/1000}
+          if(mode===17) {amount=2*Math.cos(2*Math.PI*value/rate);coefficient=.9995}
+          if(mode===18) amount=segment.reduce((sum,x)=>sum+x,0)/segment.length
+          filter(segment,mode,amount,coefficient,delay)
+        }
         else for(let j=from;j<to;j+=block) {
           const chunk=plane.subarray(j,Math.min(j+block,to))
           input.set(chunk)

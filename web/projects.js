@@ -23,77 +23,319 @@ function transact(db,table,method,key) {
 }
 
 const $=id=>document.getElementById(id)
-export function projects(snapshot,load,restore) {
-  let db
-  const report=error=>$('storage').textContent=error?.message || 'Browser storage unavailable.'
-  async function list() {
-    const root=$('saved')
-    root.replaceChildren()
-    for(const table of ['projects','files']) {
-      const ids=await transact(db,table,'getAllKeys')
-      for(const id of ids.reverse()) {
-        const row=document.createElement('div')
-        const open=document.createElement('button')
-        const remove=document.createElement('button')
-        const label=table==='projects'?id[1]+' · '+new Date(id[0]).toLocaleString():(await transact(db,table,'get',id)).name
-        open.textContent=table==='files'?'Import '+label:label
-        remove.textContent='Delete'
-        open.onclick=async()=>{
-          try {
-            const data=await transact(db,table,'get',id)
-            if(table==='files') load([data])
-            else {
-              const buffers=data.sources.map(({rate,planes})=>{
-                const buffer=new AudioBuffer({sampleRate:rate,length:planes[0].length,numberOfChannels:planes.length})
-                planes.forEach((p,i)=>buffer.copyToChannel(p,i))
-                return buffer
-              })
-              restore({...data,tracks:data.tracks.map(t=>({...t,buffer:buffers[t.buffer]}))})
-            }
-            $('library').close()
-          } catch(e) {report(e)}
-        }
-        remove.onclick=async()=>{
-          if(!confirm('Delete the saved copy of '+label+'?')) return
-          try {
-            await transact(db,table,'delete',id)
-            row.remove()
-          } catch(e) {report(e)}
-        }
-        row.append(open,remove)
-        root.append(row)
-      }
+
+const stamp=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
+const starsKey='hemora.starred'
+const keyOf=item=>JSON.stringify(item.id)
+
+// Only the selected snapshot is read. The list uses existing compound keys.
+function preview({tracks}) {
+  const canvas=$('overview')
+  const c=canvas.getContext('2d')
+  const {width,height}=canvas
+  c.clearRect(0,0,width,height)
+  const duration=Math.max(...tracks.map(t=>t.start+t.length))
+  const rows=tracks.slice(0,5)
+  const lane=height/rows.length
+  rows.forEach((track,row)=>{
+    const {start,length,offset,peaks,color}=track
+    const center=(row+.5)*lane
+    const step=peaks.length/track.sourceDuration
+    c.fillStyle=color
+    const last=Math.ceil((start+length)/duration*width)
+    for(let x=Math.floor(start/duration*width);x<last;x+=3) {
+      const from=Math.max(0,x/width*duration-start)
+      const to=Math.min(length,from+duration*3/width)
+      let peak=0
+      for(let i=Math.floor((offset+from)*step);i<(offset+to)*step;i++) peak=Math.max(peak,peaks[i]||0)
+      const h=1+Math.min(1,Math.sqrt(peak))*lane*.43
+      c.fillRect(x,center-h,2,h*2)
     }
+  })
+  const time=Math.floor(duration/60)+':'+String(Math.floor(duration%60)).padStart(2,'0')
+  return tracks.length+' track'+(tracks.length===1?'':'s')+' · '+time
+}
+
+export function projects(snapshot,load,pause,restore) {
+  const library=$('library'),rail=$('rail'),saved=$('saved'),saveAs=$('saveAs')
+  const tabs=[...library.querySelectorAll('.categories button')]
+  let db,items=[],entries=[],category=0,index=0,token=0,timer,stars=new Set(),busy=false
+  let lastSaved
+  const positions=[null,null,null]
+  const report=e=>$('storage').textContent=e?.message||'Browser storage unavailable.'
+  const close=()=>library.close()
+  const selected=()=>entries[index]
+  const files=()=>category===2
+  function canReplace() {
+    const state=snapshot()
+    if(!state.tracks.length) return true
+    const same=lastSaved && state.name===lastSaved.name && state.master===lastSaved.master &&
+      JSON.stringify(state.timing)===JSON.stringify(lastSaved.timing) &&
+      state.tracks.length===lastSaved.tracks.length && state.tracks.every((track,i)=>
+        Object.keys(track).every(k=>track[k]===lastSaved.tracks[i][k]))
+    return same || confirm('Leave this project without saving your edits?')
   }
-  $('projects').onclick=async()=>{
-    $('title').value=$('name').value
-    $('store').disabled=true
-    $('storage').textContent='Saved copies stay in this browser.'
-    $('library').showModal()
+  function focusEntry(next) {
+    clearTimeout(timer)
+    const current=++token
+    index=Math.max(0,Math.min(entries.length-1,next))
+    const item=selected()
+    if(!item) return
+    positions[category]=keyOf(item)
+    saved.style.setProperty('--offset',String(-index))
+    rail.setAttribute('aria-activedescendant','item-'+index)
+    for(const [i,row] of [...saved.children].entries()) {
+      row.setAttribute('aria-selected',String(i===index))
+      row.style.setProperty('--distance',String(Math.min(3,Math.abs(i-index))))
+    }
+    $('storage').textContent=(index+1)+' / '+entries.length
+    $('itemName').textContent=$('itemName').title=item.name
+    $('favorite').hidden=files()
+    $('favorite').setAttribute('aria-pressed',String(stars.has(keyOf(item))))
+    $('openItem').textContent=files()?'Import':'Open'
+    $('overview').hidden=files()
+    $('overview').getContext('2d').clearRect(0,0,720,180)
+    $('summary').textContent=files()?item.size:''
+    if(files()) return
+    timer=setTimeout(async()=>{
+      try {
+        const data=await transact(db,'projects','get',item.id)
+        if(token!==current) return
+        if(!data) throw Error('Copy unavailable. Reopen Projects to refresh.')
+        $('summary').textContent=preview({tracks:data.tracks.map(t=>({...t,sourceDuration:data.sources[t.buffer].planes[0].length/data.sources[t.buffer].rate}))})
+      } catch(e) {if(token===current) report(e)}
+    },120)
+  }
+  function show(next=category) {
+    clearTimeout(timer)
+    token++
+    category=(next+tabs.length)%tabs.length
+    library.style.setProperty('--collection',String(category))
+    tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===category)))
+    entries=items.filter(item=>item.file===files() && (category!==1 || stars.has(keyOf(item))))
+    saved.replaceChildren()
+    rail.removeAttribute('aria-activedescendant')
+    $('preview').hidden=rail.hidden=!entries.length
+    $('noItems').hidden=!!entries.length
+    $('storage').textContent=''
+    if(!entries.length) {
+      $('noItems').querySelector('h3').textContent=['No saved projects','No starred projects','No saved audio files'][category]
+      $('firstAction').textContent=category===1?'View recent':category===0 && snapshot().tracks.length?'Save current project':'Import audio'
+      tabs[category].focus()
+      return
+    }
+    entries.forEach((item,i)=>{
+      const row=document.createElement('div')
+      row.id='item-'+i
+      row.setAttribute('role','option')
+      const mark=document.createElement('span')
+      const icon=item.file?tabs[2]:stars.has(keyOf(item))?tabs[1]:$('projects')
+      mark.append(icon.querySelector('svg').cloneNode(true))
+      const text=document.createElement('div')
+      const title=document.createElement('strong')
+      title.textContent=title.title=item.name
+      const sub=document.createElement('small')
+      sub.textContent=item.date
+      text.append(title,sub)
+      row.append(mark,text)
+      row.onclick=()=>{
+        if(suppressClick) return
+        if(i===index) openItem()
+        else {focusEntry(i);rail.focus()}
+      }
+      saved.append(row)
+    })
+    focusEntry(entries.findIndex(item=>keyOf(item)===positions[category]))
+    rail.focus({preventScroll:true})
+  }
+  async function refresh() {
+    db ??= await connect()
+    const keys=await transact(db,'projects','getAllKeys')
+    const list=keys.reverse().map(id=>({id,file:false,name:id[1],date:stamp.format(id[0])}))
+    const ids=await transact(db,'files','getAllKeys')
+    for(const id of ids.reverse()) {
+      const file=await transact(db,'files','get',id)
+      if(file) list.push({id,file:true,name:file.name,date:stamp.format(file.lastModified),size:(file.size/1048576).toFixed(2)+' MiB'})
+    }
+    items=list
+    try { stars=new Set(JSON.parse(localStorage.getItem(starsKey)||'[]')) } catch {stars=new Set()}
+    show()
+  }
+  function lock(value) {
+    busy=value
+    library.querySelectorAll('button').forEach(el=>el.disabled=value)
+  }
+  async function openItem() {
+    if(busy || !selected()) return
+    const item=selected()
+    if(!item.file && !canReplace()) return
+    lock(true)
     try {
-      db ??= await connect()
-      await list()
-      $('store').disabled=!snapshot().tracks.length
+      const data=await transact(db,item.file?'files':'projects','get',item.id)
+      if(!data) throw Error('Saved item unavailable.')
+      if(item.file) load([data])
+      else {
+        const buffers=data.sources.map(({rate,planes})=>{
+          const buffer=new AudioBuffer({sampleRate:rate,length:planes[0].length,numberOfChannels:planes.length})
+          planes.forEach((p,i)=>buffer.copyToChannel(p,i))
+          return buffer
+        })
+        restore({...data,tracks:data.tracks.map(t=>({...t,buffer:buffers[t.buffer]}))})
+        lastSaved=snapshot()
+      }
+      close()
+    } catch(e) {report(e)}
+    finally {lock(false)}
+  }
+  $('openItem').onclick=openItem
+  $('favorite').onclick=()=>{
+    const key=keyOf(selected())
+    const updated=new Set(stars)
+    if(updated.has(key)) updated.delete(key)
+    else updated.add(key)
+    try {
+      localStorage.setItem(starsKey,JSON.stringify([...updated]))
+      stars=updated
+      show()
     } catch(e) {report(e)}
   }
-  $('new').onclick=()=>{
-    restore({name:'Untitled project',active:0,master:'100',tracks:[]})
-    $('library').close()
-  }
-  $('store').onclick=async()=>{
-    $('store').disabled=true
+  $('deleteItem').onclick=async()=>{
+    const item=selected()
+    if(!item || !confirm('Delete the saved copy of '+item.name+'?')) return
+    lock(true)
     try {
+      await transact(db,item.file?'files':'projects','delete',item.id)
+      const neighbor=entries[index+1]||entries[index-1]
+      positions[category]=neighbor?keyOf(neighbor):null
+      items=items.filter(x=>x!==item)
+      if(!item.file) lastSaved=null
+      show()
+    } catch(e) {report(e)}
+    finally {lock(false)}
+  }
+  $('leave').onclick=close
+  library.oncancel=e=>{if(busy)e.preventDefault()}
+  library.onclose=()=>{clearTimeout(timer);token++}
+  $('projects').onclick=async()=>{
+    pause()
+    saved.replaceChildren()
+    $('preview').hidden=$('noItems').hidden=true
+    $('storage').textContent='Loading…'
+    $('new').hidden=$('saveProject').hidden=!snapshot().tracks.length
+    library.showModal()
+    lock(true)
+    try {await refresh()} catch(e) {report(e)}
+    finally {lock(false)}
+  }
+  $('new').onclick=()=>{
+    if(!canReplace()) return
+    restore({name:'Untitled project',active:0,master:'100',tracks:[]})
+    lastSaved=null
+    close()
+  }
+  $('firstAction').onclick=()=>{
+    if(category===1) show(0)
+    else if(category===0 && snapshot().tracks.length) saveCopy()
+    else {close();$('files').click()}
+  }
+  function saveCopy() {
+    const state=snapshot()
+    pause()
+    $('saveError').textContent=''
+    $('title').value=state.name==='Untitled project'?state.tracks[0].name.replace(/\.[^.]+$/,'').slice(0,80):state.name
+    saveAs.showModal()
+    $('title').select()
+  }
+  $('saveProject').onclick=saveCopy
+  $('cancelSave').onclick=()=>saveAs.close()
+  saveAs.oncancel=e=>{if($('store').disabled)e.preventDefault()}
+  saveAs.querySelector('form').onsubmit=async e=>{
+    e.preventDefault()
+    if($('store').disabled) return
+    const name=$('title').value.trim()
+    if(!name) return $('saveError').textContent='Enter a project name.'
+    $('store').disabled=$('cancelSave').disabled=true
+    try {
+      db ??= await connect()
       const state=snapshot()
-      const name=$('title').value.trim() || 'Untitled project'
       const unique=[...new Set(state.tracks.map(t=>t.buffer))]
       const sources=unique.map(b=>({rate:b.sampleRate,planes:Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i))}))
       const tracks=state.tracks.map(t=>({...t,buffer:unique.indexOf(t.buffer)}))
       const created=Date.now()
       await transact(db,'projects','add',{...state,name,sources,tracks,created})
       $('name').value=name
-      $('storage').textContent='Saved locally.'
-      await list()
-    } catch(e) {report(e)}
-    finally {$('store').disabled=false}
+      lastSaved=snapshot()
+      positions[0]=JSON.stringify([created,name])
+      category=0
+      saveAs.close()
+      if(library.open) {
+        lock(true)
+        try {await refresh();$('storage').textContent='Saved locally.'}
+        catch(e) {report(e)}
+        finally {lock(false)}
+      } else {
+        $('hint').textContent='Saved locally.'
+        $('hint').classList.remove('ready')
+      }
+    } catch(e) {$('saveError').textContent=e.message||'Could not save project.'}
+    finally {$('store').disabled=$('cancelSave').disabled=false}
   }
+  document.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='s' && !document.querySelector('dialog[open]') && !$('projects').disabled && snapshot().tracks.length) {
+      e.preventDefault()
+      saveCopy()
+    }
+  })
+  tabs.forEach((tab,i)=>tab.onclick=()=>show(i))
+  library.onkeydown=e=>{
+    if(busy) return
+    const action={
+      ArrowLeft:()=>show(category-1),ArrowRight:()=>show(category+1),
+      ArrowUp:()=>focusEntry(index-1),ArrowDown:()=>focusEntry(index+1),
+      Home:()=>focusEntry(0),End:()=>focusEntry(entries.length-1),
+      Enter:()=>openItem()
+    }[e.key]
+    if(!action || (e.key==='Enter' && e.target!==rail)) return
+    e.preventDefault()
+    action()
+  }
+  let wheel=0,lastWheel=0
+  $('browse').onwheel=e=>{
+    if(busy || e.ctrlKey) return
+    e.preventDefault()
+    const horizontal=Math.abs(e.deltaX)>Math.abs(e.deltaY)
+    const delta=(horizontal?e.deltaX:e.deltaY)*(e.deltaMode?32:1)
+    if(e.timeStamp-lastWheel>180 || delta*wheel<0) wheel=0
+    lastWheel=e.timeStamp
+    wheel+=delta
+    if(Math.abs(wheel)<42) return
+    if(horizontal) show(category+Math.sign(wheel))
+    else focusEntry(index+Math.sign(wheel))
+    wheel=0
+  }
+  let suppressClick=false
+  const area=$('browse')
+  area.onpointerdown=e=>{
+    suppressClick=false
+    area.onpointermove=area.onpointerup=area.onpointercancel=null
+    if(busy || !e.isPrimary || e.button || e.target.closest('button')) return
+    const start=index
+    area.onpointermove=move=>{
+      if(move.pointerId!==e.pointerId || !(move.buttons&1)) return
+      const dx=move.clientX-e.clientX,dy=move.clientY-e.clientY
+      if(Math.max(Math.abs(dx),Math.abs(dy))<10) return
+      area.setPointerCapture(e.pointerId)
+      suppressClick=true
+      if(Math.abs(dx)>Math.abs(dy)) return
+      const next=Math.min(entries.length-1,Math.max(0,start-Math.round(dy/56)))
+      if(next!==index) focusEntry(next)
+    }
+    area.onpointerup=end=>{
+      area.onpointermove=area.onpointerup=area.onpointercancel=null
+      const dx=end.clientX-e.clientX
+      if(Math.abs(dx)>48 && Math.abs(dx)>Math.abs(end.clientY-e.clientY)) show(category-Math.sign(dx))
+    }
+    area.onpointercancel=()=>area.onpointermove=area.onpointerup=area.onpointercancel=null
+  }
+  return saveCopy
 }

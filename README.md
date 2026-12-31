@@ -1,21 +1,57 @@
-# HEMORA
+# hemora
 
-A local multitrack audio editor for the web. Sound flows. Formats follow.
+Record, edit and mix audio in your browser. Your files stay on your device.
 
-## Run
-Install Node 22. From the repository root run `npm ci`, then `npm start` and open http://127.0.0.1:4173. The server serves static assets including the separately installed MP3 module. It accepts no uploads. Internet access is unnecessary after installing dependencies. Use localhost or HTTPS for microphone access.
+Drop two recordings onto the timeline, line them up and export one mix. Or open a single file, select a few seconds and save just that part as WAV, FLAC, MP3 or AIFF.
+
+Hemora uses [Blood](https://github.com/anomalyco/blood) compiled to WebAssembly for audio processing and Web Audio for playback and mixing. [MIT licensed](LICENSE).
+
+## Run locally
+
+Install [Node.js 22](https://nodejs.org/), then run
+
+```sh
+git clone https://github.com/paisenpai/hemora.git
+cd hemora
+npm ci
+npm start
+```
+
+Open [127.0.0.1:4173](http://127.0.0.1:4173). The compiled engine is included. Once the dependencies are installed, you can work offline with the local server running.
+
+**Try it without a file.** Choose **Generate → Tone**, enter three seconds and press **Apply**. Drag across the last second of the waveform, choose **Effect → Fading → Fade out**, then press **Home** and **Space** to hear the result.
 
 ## Edit
-- Import one or many files. Each gets a waveform on its own track. The first drop starts at zero. Drop more files onto the open timeline to place them at the pointer time. The Import button always adds tracks at zero.
-- Drag the colored clip header to move it. Focus the header and press an arrow key to nudge by 100 ms. Click the waveform to seek or drag across it to select time. Use Space for playback and F to fit. The keyboard icon lists shortcuts.
-- Split creates another track. Trim retains the selected interval at its timeline position. Delete cuts a gap or removes the active track when there is no selection. Duplicate creates a simultaneous copy. Effects apply to the selection on the active track or the entire clip. Undo retains up to 30 steps.
-- Use the microphone button to record at the cursor, then click again to finish. Recording stops automatically after about 9 minutes 55 seconds. Browser support varies.
-- Use the folder icon to save a named project copy or reopen one. Saves are manual and local to this browser and origin. Clearing site data or eviction can remove them. Older Hemora saved files on this origin are available here. Project changes leave originals alone.
-- Export the mix, a time selection, or the active clip. Track-only export omits leading timeline space and ignores mute and solo. Gain and master volume still apply. See [formats and limits](CODECS.md).
 
-## Development
-The compiled web/engine.wasm is included. To rebuild install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and wasm-ld. Keep the Blood bin and share directories together. Add bin to PATH and set BLOOD_WASM_LD if the linker is outside PATH. Run `npm run build` with access to the pinned FLAC package or its cache.
+| To | Do this |
+| --- | --- |
+| Place a recording | Drag the clip header. Turn on **Snap** to line it up with a beat or bar. |
+| Cut a precise excerpt | Enter **Start** and **End** times, then press **T** to trim. |
+| Record a second take | Position the cursor and click the microphone. Click again to finish. |
+| Balance tracks | Adjust gain, mute or solo. Use **Tracks → Pan** to place a track left or right. |
+| Reuse an effect | Select another passage and press **Ctrl+R** to repeat the last settings. |
+| Save an editable copy | Press **Ctrl+S**. Reopen it from **Projects** in the same browser. |
 
-Run `npm test` with Edge, FFmpeg and ffprobe available. The browser suite starts its own loopback server on a temporary port and uses a simulated microphone. Set BROWSER=chrome for installed Chrome. Development fixtures and screenshots live in tests/tmp.
+Project copies live in browser storage. Clearing site data can erase them. Export a file to keep a playable copy outside the browser.
 
-See [architecture](ARCHITECTURE.md), [initial feasibility](FEASIBILITY.md), [milestones](ROADMAP.md) and [Blood notice](BLOOD-LICENSE.txt). The separate [LAME](https://lame.sourceforge.io/) MP3 module has its own license described in CODECS.md.
+## Convert
+
+Choose **Export** and pick the entire mix, the selected time range or the active track. Originals stay unchanged.
+
+| Format | Output |
+| --- | --- |
+| WAV, AIFF | 16-bit PCM |
+| FLAC | Lossless compression of the rendered 16-bit audio |
+| MP3 | 128, 192, 256 or 320 kbps |
+
+Every format supports mono or stereo at 32, 44.1 or 48 kHz. Tags and cover art are omitted.
+
+**Input** depends on the browser. Tested in Edge on Windows with WAV, MP3, FLAC, Ogg Vorbis, Opus, M4A and AAC. AIFF export works, but AIFF import failed in Edge.
+
+**Limits** are 128 MiB and 10 minutes per input, mono or stereo. Each export can be up to 10 minutes.
+
+## Build and test
+
+To rebuild the engine, install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and `wasm-ld`, then run `npm run build`. To run the tests, install Edge and put `ffmpeg` and `ffprobe` on your PATH, then run `npm test`.
+
+[User guide](https://github.com/paisenpai/hemora/blob/dev/docs/GUIDE.md) · [Development notes](https://github.com/paisenpai/hemora/tree/dev/docs) · [Blood license](BLOOD-LICENSE.txt) · [LAME MP3 encoder](https://github.com/shijinyu/lamejs)

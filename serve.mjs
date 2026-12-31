@@ -1,7 +1,8 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 const types = {'index.html':'text/html','app.js':'text/javascript','audio.js':'text/javascript','worker.js':'text/javascript','lame.js':'text/javascript','style.css':'text/css','engine.wasm':'application/wasm'}
-types['projects.js']='text/javascript'
+types['menus.js']=types['projects.js']='text/javascript'
+types['fonts/syne.woff2']=types['fonts/space-grotesk.woff2']='font/woff2'
 export const server = createServer(async (req,res) => {
   const file = req.url === '/' ? 'index.html' : req.url.slice(1)
   if (req.method !== 'GET' || !Object.hasOwn(types,file)) return res.writeHead(404).end()

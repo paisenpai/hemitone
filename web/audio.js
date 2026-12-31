@@ -18,7 +18,7 @@ export function processBuffer(buffer,format,bitrate,effect) {
   })
 }
 
-export function schedule(ctx,tracks,from,to,master) {
+export function schedule(ctx,tracks,from,to,master,speed=1) {
   const sources = []
   const solo = tracks.some(t=>t.solo)
   const when = ctx.currentTime
@@ -29,10 +29,16 @@ export function schedule(ctx,tracks,from,to,master) {
     if (end<=start) continue
     const src = ctx.createBufferSource()
     src.buffer = t.buffer
+    src.playbackRate.value=speed
     const gain = ctx.createGain()
     gain.gain.value = master*t.gain
-    src.connect(gain).connect(ctx.destination)
-    src.start(when+start-from,t.offset+start-t.start,end-start)
+    if(t.pan) {
+      const pan=ctx.createStereoPanner()
+      pan.pan.value=t.pan
+      src.connect(pan).connect(gain)
+    } else src.connect(gain)
+    gain.connect(ctx.destination)
+    src.start(when+(start-from)/speed,t.offset+start-t.start,end-start)
     sources.push({src,gain,t})
   }
   return {when,sources}
