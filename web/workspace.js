@@ -18,6 +18,7 @@ function navigate() {
   for (const section of document.querySelectorAll('.sub'))
     section.hidden = section.id !== view+'View'
   $('#drop').hidden = ['library','settings','tools'].includes(view)
+  $('#queue').hidden = view !== 'player'
   $('.export').hidden = !['home','converter'].includes(view)
 }
 function library() {

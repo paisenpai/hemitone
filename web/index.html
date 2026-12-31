@@ -30,11 +30,21 @@
 <canvas aria-hidden="true"></canvas>
 <div class="center">
 <button id="pick"><svg viewBox="0 0 24 24"><path d="M12 16V3M6 9l6-6 6 6M3 15v5h18v-5"/></svg>Open audio file</button>
-<p id="hint">or drag and drop a file here</p>
-<input type="file" accept="audio/*,.flac,.aif,.aiff,.opus,.m4a" hidden>
+<p id="hint">or drop audio files here</p>
+<input type="file" multiple accept="audio/*,.flac,.aif,.aiff,.opus,.m4a" hidden>
 </div>
 </section>
 <section id="panel">
+<div id="queue" hidden>
+<div class="actions">
+<button id="prev">Previous</button><button id="next">Next</button>
+<button id="shuffle" aria-pressed="false">Shuffle</button>
+<label>Repeat <select id="repeat"><option>Off</option><option>One</option><option>All</option></select></label>
+</div>
+<ol></ol>
+<button id="analyze" disabled>Show waveform</button>
+<canvas id="wave" hidden aria-label="Track peak amplitudes"></canvas>
+</div>
 <div class="row">
 <div class="tile"><svg viewBox="0 0 24 24"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/></svg></div>
 <div class="info"><h2 id="name">No track loaded</h2><small id="details">Open a file to start listening</small></div>

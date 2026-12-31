@@ -87,6 +87,22 @@ try {
     }
   }
   assert.ok(results.mp3.exported && results.wav.exported)
+  await pick([{name:'signal.wav',mimeType:'audio/wav',buffer:readFileSync(dir+'signal.wav')},{name:'second.mp3',mimeType:'audio/mpeg',buffer:readFileSync(dir+'signal.mp3')}])
+  await page.click('#analyze')
+  await page.locator('#wave').waitFor()
+  assert.ok(await page.evaluate(()=>document.querySelector('#wave').getContext('2d').getImageData(0,76,1,1).data[3]>0))
+  await page.click('a[href="#converter"]')
+  const saved = page.waitForEvent('download')
+  await page.evaluate(()=>{
+    document.querySelector('#save').click()
+    document.querySelector('#next').click()
+  })
+  assert.equal((await saved).suggestedFilename(),'signal-hemora.wav')
+  assert.equal(await page.textContent('#name'),'second.mp3')
+  await page.click('a[href="#player"]')
+  await page.click('#prev')
+  assert.equal(await page.textContent('#name'),'signal.wav')
+  await page.click('a[href="#home"]')
   execFileSync('ffmpeg',['-loglevel','error','-y','-f','lavfi','-i','anullsrc=r=8000:cl=mono','-t','181',dir+'long.wav'])
   await pick(dir+'long.wav')
   await page.getByText(/Export supports/).waitFor()

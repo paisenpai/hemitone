@@ -9,3 +9,6 @@
 
 ### Foundation checkpoint
 Edge passed navigation during playback, saved-file reload and removal, speed persistence, a simulated missing IndexedDB API and 740×375 landscape layout. Actual quota exhaustion, physical touch and assistive technology remain unverified. The shell currently uses JavaScript routing. Move playback decisions into Blood next.
+
+### Player checkpoint — partial
+Blood transition tests cover empty queues, end, repeat and shuffle. Edge passed multi-selection, peak rendering, previous and next, and changing tracks during WAV export without renaming the download. Media Session handlers are registered where available. Physical media controls, background playback, persistent playlists, embedded tags, artwork, gapless playback and a mobile full-screen view remain open.

@@ -22,3 +22,6 @@ See [feasibility](FEASIBILITY.md), [architecture](ARCHITECTURE.md), [codec evide
 
 ## Library and settings
 Use Library to save a copy explicitly or remove it. Browser site-data clearing or eviction may remove all saved copies. Settings remembers volume, speed and reduced graphics locally. Tools shows file properties including the browser-reported modification time. Installed offline mode is pending.
+
+## Player
+Select multiple files together to replace the session queue. Player offers previous, next, repeat, shuffle, removal of queued items and a measured waveform for clips within the export limits. Outside interactive controls press Space for playback or the arrow keys to seek five seconds. The artwork in the import area stays decorative.
