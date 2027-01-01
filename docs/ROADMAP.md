@@ -20,14 +20,21 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 - Verify all eight output formats, lossless round trips, levels, invalid files, destination collisions and cleanup with `npm run test:cli`. Check the packed command from outside the checkout.
 - Later release step. Verify the package name and installation on Windows, Linux and macOS before enabling npm publication.
 
+## Quick batch conversion in the app and CLI
+
+- Open Quick convert from the home screen or File menu. Choose or drop multiple files, set format and quality, then download successful results together without opening tracks or retaining imports.
+- Accept paths, folders and quoted globs in the local CLI. Support output folders, filename templates, duplicate handling, per-file errors, JSON results and distinct partial-success exit codes.
+- Run `npm run test:batch` for mixed inputs, duplicate names, invalid audio, partial failures, original file preservation and ZIP contents. Include local WebM recordings with yt-dlp style filenames.
+- Separate decision for a later milestone: whether to support direct URL downloading. The current workflow hands local files from yt-dlp to Hemitone. No media hosting is required.
+
 ## Offline and native checks
 - Edge passed installability checks. Edge and Firefox reloaded offline, generated audio, metered playback and exported MP3. Windows WebKit loaded the offline shell but lacked Web Audio. Cache cleanup preserved unrelated caches.
 - The Blood 0.0.29 engine and C host [passed on Linux x64, Windows x64 and macOS ARM64](https://github.com/paisenpai/hemitone/actions/runs/53177384426).
 
 ## Remaining work
-- Check physical touch, microphones, headphone monitoring, Safari audio, screen readers and drift in real recordings.
-- Test an actual PWA installation and upgrade with a previous release open. Measure peak memory on mobile. Web exports now process all four formats in chunks.
-- Check the Windows desktop preview and plan Linux and macOS packaging.
+- Verify physical touch and peak memory on a mobile device. Existing tests use emulated touch and estimate waveform storage.
+- Check spoken output with screen readers and drift over long hardware recordings. Accessibility tree checks, a short real microphone test with monitoring and synthetic timing checks passed.
+- Rebuild desktop previews with Quick Convert after review. The editor passed preview launch tests on Windows, [Linux and macOS](https://github.com/paisenpai/hemitone/actions/runs/53179844161) and [Safari audio checks](https://github.com/paisenpai/hemitone/actions/runs/53179844104). The installed Chrome PWA upgraded and prepared a two-file ZIP offline.
 
 ## Reproduce the Linux host check
 
