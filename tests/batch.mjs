@@ -54,6 +54,16 @@ try {
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto('http://127.0.0.1:'+server.address().port)
+  // A click alone can scroll an offscreen control into view.
+  for(const [width,height] of [[320,568],[568,320],[1050,720]]) {
+    await page.setViewportSize({width,height})
+    const visible=await page.getByRole('button',{name:'Quick convert',exact:true}).evaluate(button=>{
+      const r=button.getBoundingClientRect()
+      return r.top>=0 && r.left>=0 && r.bottom<=innerHeight && r.right<=innerWidth &&
+        button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+    })
+    assert.ok(visible,'Quick convert must be immediately accessible at '+width+'×'+height)
+  }
   await page.click('#quick')
   await page.setInputFiles('#quickFiles',[wav,bad])
   await page.evaluate(bytes=>{
