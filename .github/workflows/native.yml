@@ -1,0 +1,51 @@
+name: Native audio
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - 'engine/**'
+      - 'tests/native.*'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            archive: linux-x86_64.tar.gz
+            sha256: 9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083
+          - os: macos-15
+            archive: macos-arm64.tar.gz
+            sha256: f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86
+          - os: windows-2022
+            archive: windows-x86_64.zip
+            sha256: d171ec135ccffc0ef69a218c25bcb349578775ad614adc26799cbc832d1388bb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and unpack Blood 0.0.29
+        shell: pwsh
+        run: |
+          $name = 'blood-0.0.29-${{ matrix.archive }}'
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          $tools = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/blood"
+          Invoke-WebRequest "https://github.com/anomalyco/blood/releases/download/v0.0.29/$name" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '${{ matrix.sha256 }}') { throw 'Blood checksum mismatch' }
+          tar -xf $archive -C $tools.FullName
+          if ($LASTEXITCODE) { throw 'Extraction failed' }
+          $binary = if ($IsWindows) { 'blood.exe' } else { 'blood' }
+          $compiler = Get-ChildItem $tools.FullName -Recurse -File -Filter $binary | Select-Object -First 1
+          if (!$compiler) { throw 'Compiler missing' }
+          "BLOOD=$($compiler.FullName)" >> $env:GITHUB_ENV
+      - name: Build and run the native host
+        shell: pwsh
+        run: |
+          if ($IsWindows) { ./tests/native.ps1 } else { node tests/native.mjs }

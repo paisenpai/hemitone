@@ -59,4 +59,16 @@ For static hosting, run `npm ci && npm run build:site` and publish `dist/` over 
 
 To rebuild the engine, install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and `wasm-ld`, then run `npm run build`. To run the tests, install Edge and put `ffmpeg` and `ffprobe` on your PATH, then run `npm test`.
 
+### Native engine checks
+
+The C test host builds the same audio engine for the current OS and checks effects, filters, peaks, PCM, WAV and FLAC. Install Blood 0.0.29 on your PATH or set `BLOOD` to the compiler's absolute path.
+
+| Platform | Toolchain | Command |
+| --- | --- | --- |
+| Windows x64 | Visual Studio with Desktop development with C++ | `./tests/native.ps1` in PowerShell |
+| Linux x64 | Clang 16+ and a C compiler | `npm run test:native` |
+| macOS 15+ on Apple Silicon | Xcode Command Line Tools | `npm run test:native` |
+
+The host and library stay under `tests/tmp/native/`. The web build ships separately.
+
 [User guide](https://github.com/paisenpai/hemitone/blob/docs/docs/GUIDE.md) · [Development notes](https://github.com/paisenpai/hemitone/tree/docs/docs) · [Blood license](BLOOD-LICENSE.txt) · [LAME MP3 encoder](https://github.com/shijinyu/lamejs)

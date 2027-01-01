@@ -1,5 +1,6 @@
 // Compile against the header emitted by the pinned Blood compiler.
 #include "hemitone.h"
+#include <stdio.h>
 
 int main(void) {
     enum { frames = 4096 };
@@ -17,5 +18,18 @@ int main(void) {
     if (!hemitone_header(header, 11, 44100, 1, sizeof pcm) || header[10] != sizeof pcm) return 6;
     uint32_t size = hemitone_flac((const uint8_t *)pcm, sizeof pcm, flac, sizeof flac, 44100, 1);
     if (size < 4 || flac[0] != 'f' || flac[1] != 'L' || flac[2] != 'a' || flac[3] != 'C') return 7;
+    if (hemitone_flac((const uint8_t *)pcm, sizeof pcm, flac, 3, 44100, 1)) return 8;
+    if (hemitone_header(header, 11, 48000, 2, 6)) return 9;
+    if (!hemitone_header(header, 11, 48000, 2, 8) || header[7] != 192000) return 10;
+
+    float left[] = { 1.5f, -1.5f }, right[] = { -0.25f, 0.25f };
+    int16_t stereo[4] = { 0 };
+    if (hemitone_pcm(left, 2, stereo, 3, 2, 0)) return 11;
+    if (hemitone_pcm(left, 2, stereo, 4, 2, 2)) return 12;
+    if (!hemitone_pcm(left, 2, stereo, 4, 2, 0)) return 13;
+    if (!hemitone_pcm(right, 2, stereo, 4, 2, 1)) return 14;
+    if (stereo[0] != 32767 || stereo[1] != -8192 ||
+        stereo[2] != -32768 || stereo[3] != 8192) return 15;
+    puts("Effects, filters, peaks, mono and stereo PCM, WAV and FLAC passed");
     return 0;
 }
