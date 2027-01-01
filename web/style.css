@@ -393,6 +393,13 @@ body:has(#empty:not([hidden])){
 #overview{width:100%;display:block;filter:drop-shadow(0 3px 12px #ff00353d)}
 #summary{color:#dfd0d6;margin:20px 0;font-size:14px;min-height:20px}
 #preview .buttons{justify-content:flex-start}
+#removeCopy{width:min(400px,92vw);background:linear-gradient(145deg,#321821,#191419 70%);border:1px solid #ffffff24}
+#removeCopy::backdrop{background:#08040785;backdrop-filter:blur(5px)}
+#removeCopy h2{font-size:21px;margin-bottom:14px}
+#removeName{font-weight:600;overflow-wrap:anywhere;max-height:24vh;overflow:auto}
+#removeNote{color:#d1bec6;line-height:1.5;margin:8px 0 24px}
+#removeCopy button{min-width:92px}
+#removeCopy button:focus-visible{outline:2px solid #ffabb6;outline-offset:3px}
 #openItem{min-width:110px}
 #favorite[aria-pressed=true] svg{fill:currentColor}
 #noItems{flex-direction:column;justify-content:center;width:100%;gap:18px}

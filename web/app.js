@@ -2,7 +2,7 @@ import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
 import {exportAudio,exportMinutes} from './export.js'
 import {menuBar} from './menus.js'
 import {recovery} from './recovery.js'
-import {projects} from './projects.js'
+import {projects,audioKey,rememberImports} from './projects.js'
 
 const $ = id => document.getElementById(id)
 const icons = {
@@ -797,24 +797,35 @@ function edit(action) {
 }
 for(const id of ['remove','split','copy','trim']) $(id).onclick=()=>edit(id)
 
-async function load(files,at=0) {
+async function load(files,at=0,remember=true,existingKey) {
   if(loading || recorder) return hint('Finish the current import or recording first.')
   if(!files.length) return
   if(!window.OfflineAudioContext) return hint('This browser lacks Web Audio support.')
   loading=true
   $('add').disabled=$('import').disabled=true
   $('projects').disabled=true
-  const newTracks=[],failed=[]
+  const newTracks=[],failed=[],imports=[]
+  let libraryError=false
   const decoder=new OfflineAudioContext(2,1,rate)
   for (const file of files) {
     hint('Opening '+file.name+'…')
     try {
       if(file.size>256*1024**2) throw Error('File exceeds 256 MiB')
-      const buffer=await decoder.decodeAudioData(await file.arrayBuffer())
+      const bytes=await file.arrayBuffer()
+      let key=existingKey
+      if(remember) {
+        try {key=await audioKey(bytes)} catch {libraryError=true}
+      }
+      const buffer=await decoder.decodeAudioData(bytes)
       if(buffer.numberOfChannels>2 || buffer.duration>1200) throw Error('Use mono or stereo up to 20 minutes')
       checkBudget([...tracks,...newTracks],bytesOf(buffer))
       const peaks=await processBuffer(buffer,'peaks')
-      newTracks.push(newTrack(file.name,buffer,peaks,at))
+      const track=newTrack(file.name,buffer,peaks,at)
+      if(key) {
+        track.clips[0].sourceKey=key
+        if(remember) imports.push({file,track})
+      }
+      newTracks.push(track)
     } catch(error) {failed.push(file.name+' — '+error.message)}
   }
   try {checkBudget([...tracks,...newTracks])}
@@ -828,11 +839,14 @@ async function load(files,at=0) {
     cursor=at
     draw()
     document.querySelector('.active')?.scrollIntoView({block:'nearest'})
+    if(imports.length) {
+      try {await rememberImports(imports)} catch {libraryError=true}
+    }
   }
   loading=false
   $('add').disabled=$('import').disabled=false
   $('projects').disabled=false
-  hint(failed.length?'Could not open '+failed.join(', '):'Ready')
+  hint(failed.length?'Could not open '+failed.join(', '):libraryError?'Imported, but Audio files could not be updated.':'Ready')
 }
 $('files').onchange=()=>{
   load([...$('files').files])
@@ -968,7 +982,12 @@ function openState(state) {
   hint(tracks.length?'Project opened':'Ready')
 }
 drafts=recovery(snapshot,openState)
-const saveCopy=projects(snapshot,load,pause,openState,drafts.clean)
+const saveCopy=projects(snapshot,load,pause,openState,drafts.clean,(clip,name)=>{
+  checkpoint()
+  addBuffer(clip.buffer,clip.peaks,name,0)
+  tracks[active].clips[0].sourceKey=clip.sourceKey
+  draw()
+})
 document.addEventListener('input',e=>{
   if(e.target.matches('#name,#master,.track input,.strip input')) drafts.changed()
 })
@@ -1029,7 +1048,7 @@ mic.onclick=async()=>{
       mic.setAttribute('aria-pressed','false')
       mic.disabled=false
       $('projects').disabled=$('import').disabled=$('add').disabled=false
-      if(chunks.length) load([file],at)
+      if(chunks.length) load([file],at,false)
       else hint('No audio captured.')
     }
     recorder.start(1000)
@@ -1292,7 +1311,7 @@ async function applyEffect(action) {
     checkpoint()
     const delta=buffer.duration-t.length
     const clips=track.clips.slice()
-    clips[j]=fitFades({...t,buffer,peaks,offset:0,length:buffer.duration})
+    clips[j]=fitFades({...t,buffer,peaks,sourceKey:undefined,offset:0,length:buffer.duration})
     if(mode===20 && delta) {
       for(let k=j+1;k<clips.length;k++) clips[k]={...clips[k],start:clips[k].start+delta}
     }

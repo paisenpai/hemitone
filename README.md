@@ -33,6 +33,8 @@ When **Update ready** appears, save your project, close all Hemitone windows and
 
 Hemitone autosaves edits in this browser. After a crash, reopen the same site and choose **Restore** to resume the last completed autosave. **Ctrl+S** saves a separate named copy. Clearing site data can erase both. Export a file to keep a playable copy outside the browser.
 
+**Projects → Audio files** lists up to 100 recent imports. Hemitone keeps up to 24 MiB of original audio in this browser, separate from saved projects and recovery data. If a copy no longer fits, its name and waveform stay in the list. Open a project containing the original audio or use **Locate file** to select a matching backup, even if it was renamed. Removing an entry leaves your projects and disk files alone.
+
 ## Convert
 
 Choose **Export** and pick the entire mix, the selected time range or the active track. Choose **Each track (ZIP)** to convert a batch in one download.

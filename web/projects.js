@@ -36,6 +36,67 @@ const $=id=>document.getElementById(id)
 const stamp=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
 const starsKey=database+'.starred'
 const keyOf=item=>JSON.stringify(item.id)
+const audioLimit=24*1024**2
+// Bound the extra memory used to identify large files. A renamed copy can
+// be relinked, but a different recording of the same size cannot.
+export async function audioKey(bytes) {
+  const step=2**20
+  const hashes=new Uint8Array(Math.ceil(bytes.byteLength/step)*32)
+  for(let i=0;i<bytes.byteLength;i+=step) {
+    const chunk=new Uint8Array(bytes,i,Math.min(step,bytes.byteLength-i))
+    hashes.set(new Uint8Array(await crypto.subtle.digest('SHA-256',chunk)),i/step*32)
+  }
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',hashes)),n=>n.toString(16).padStart(2,'0')).join('')
+}
+
+// Manage only recent imports. Older installations may have explicitly saved
+// File objects in this store, which must never be evicted automatically.
+function storeRecent(db,entry) {
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('files','readwrite')
+    const store=tx.objectStore('files')
+    let used=entry.blob?.size||0,count=1
+    const scan=store.openCursor(null,'prev')
+    scan.onsuccess=()=>{
+      const cursor=scan.result
+      if(!cursor) {store.add(entry);return}
+      const row=cursor.value
+      if(row.recent) {
+        if(row.key===entry.key || ++count>100) cursor.delete()
+        else if(row.blob) {
+          if(used+row.size>audioLimit) cursor.update({...row,blob:null})
+          else used+=row.size
+        }
+      }
+      cursor.continue()
+    }
+    tx.oncomplete=resolve
+    tx.onabort=()=>reject(tx.error)
+  })
+}
+export async function rememberImports(imports) {
+  const db=await connect()
+  try {
+    for(const {file,track} of imports) {
+      const {name,size,lastModified,type}=file
+      const {peaks,sourceKey:key}=track.clips[0]
+      const preview=Uint8Array.from({length:180},(_,i)=>{
+        const start=Math.floor(i*peaks.length/180)
+        return Math.min(255,Math.round(255*Math.max(...peaks.subarray(start,Math.ceil((i+1)*peaks.length/180)))))
+      })
+      const entry={recent:true,key,name,size,lastModified,type,preview,blob:null}
+      if(size<=audioLimit) {
+        try {entry.blob=new Blob([await file.arrayBuffer()],{type})}
+        catch { /* The original disappeared after decoding. Keep the reference. */ }
+      }
+      try {await storeRecent(db,entry)}
+      catch(error) {
+        if(!entry.blob || error.name!=='QuotaExceededError') throw error
+        await storeRecent(db,{...entry,blob:null})
+      }
+    }
+  } finally {db.close()}
+}
 
 // Only the selected snapshot is read. The list uses existing compound keys.
 function mapClips(tracks,convert) {
@@ -73,7 +134,7 @@ function preview({tracks}) {
   return tracks.length+' track'+(tracks.length===1?'':'s')+' · '+time
 }
 
-export function projects(snapshot,load,pause,restore,clean) {
+export function projects(snapshot,load,pause,restore,clean,reuse) {
   const library=$('library'),rail=$('rail'),saved=$('saved'),saveAs=$('saveAs')
   const tabs=[...library.querySelectorAll('.categories button')]
   let db,items=[],entries=[],category=0,index=0,token=0,timer,stars=new Set(),busy=false
@@ -114,12 +175,25 @@ export function projects(snapshot,load,pause,restore,clean) {
     $('storage').textContent=(index+1)+' / '+entries.length
     $('itemName').textContent=$('itemName').title=item.name
     $('favorite').hidden=files()
+    $('deleteItem').title=files()?'Remove from Audio files':'Delete saved project'
+    $('deleteItem').setAttribute('aria-label',$('deleteItem').title)
     $('favorite').setAttribute('aria-pressed',String(stars.has(keyOf(item))))
-    $('openItem').textContent=files()?'Import':'Open'
-    $('overview').hidden=files()
+    $('openItem').textContent=item.relink?'Locate file…':files()?'Import':'Open'
+    $('overview').hidden=files() && !item.preview
     $('overview').getContext('2d').clearRect(0,0,720,180)
     $('summary').textContent=files()?item.size:''
-    if(files()) return
+    if(files()) {
+      if(item.preview) {
+        const ctx=$('overview').getContext('2d')
+        ctx.fillStyle='#fa4057'
+        item.preview.forEach((v,i)=>{
+          const h=1+Math.sqrt(v/255)*84
+          ctx.fillRect(i*4,90-h,3,h*2)
+        })
+        $('summary').textContent=item.size+' · '+(item.relink?'Original or backup required':item.local?'On device':'In current project')
+      }
+      return
+    }
     timer=setTimeout(async()=>{
       try {
         const data=await transact(db,'projects','get',item.id)
@@ -175,10 +249,13 @@ export function projects(snapshot,load,pause,restore,clean) {
     db ??= await connect()
     const keys=await transact(db,'projects','getAllKeys')
     const list=keys.reverse().map(id=>({id,file:false,name:id[1],date:stamp.format(id[0])}))
+    const sources=new Map(snapshot().tracks.flatMap(t=>t.clips.filter(c=>c.sourceKey).map(c=>[c.sourceKey,c])))
     const ids=await transact(db,'files','getAllKeys')
     for(const id of ids.reverse()) {
       const file=await transact(db,'files','get',id)
-      if(file) list.push({id,file:true,name:file.name,date:stamp.format(file.lastModified),size:(file.size/1048576).toFixed(2)+' MiB'})
+      if(file) list.push({id,file:true,name:file.name,date:stamp.format(file.lastModified),size:(file.size/1048576).toFixed(2)+' MiB',
+        key:file.key,preview:file.preview,local:!!file.blob,bytes:file.size,
+        relink:file.recent && !file.blob && !sources.has(file.key),source:sources.get(file.key)})
     }
     items=list
     try { stars=new Set(JSON.parse(localStorage.getItem(starsKey)||'[]')) } catch {stars=new Set()}
@@ -191,12 +268,36 @@ export function projects(snapshot,load,pause,restore,clean) {
   async function openItem() {
     if(busy || !selected()) return
     const item=selected()
+    if(item.relink) {
+      const picker=$('relink')
+      picker.value=''
+      picker.onchange=async()=>{
+        const file=picker.files[0]
+        if(!file) return
+        picker.value=''
+        lock(true)
+        try {
+          if(file.size!==item.bytes || await audioKey(await file.arrayBuffer())!==item.key)
+            return report(Error('Audio differs. Choose a copy of the original.'))
+          close()
+          load([file])
+        } catch {report(Error('File unavailable. Choose another copy.'))}
+        finally {lock(false)}
+      }
+      picker.click()
+      return
+    }
     if(!item.file && !canReplace()) return
     lock(true)
     try {
       const data=await transact(db,item.file?'files':'projects','get',item.id)
       if(!data) throw Error('Saved item unavailable.')
-      if(item.file) load([data])
+      if(item.file) {
+        if(item.source) reuse(item.source,item.name)
+        else if(!data.recent) load([data],0,false)
+        else if(data.blob) load([new File([data.blob],data.name,data)],0,false,data.key)
+        else throw Error('File unavailable. Reopen Projects to locate a copy.')
+      }
       else {
         const size=data.sources.reduce((n,source)=>n+source.planes.reduce((sum,p)=>sum+p.byteLength,0),0)
         if(size>512*1024**2) throw Error('Project exceeds 512 MiB of decoded audio.')
@@ -226,7 +327,17 @@ export function projects(snapshot,load,pause,restore,clean) {
   }
   $('deleteItem').onclick=async()=>{
     const item=selected()
-    if(!item || !confirm('Delete the saved copy of '+item.name+'?')) return
+    if(!item || busy) return
+    const dialog=$('removeCopy')
+    $('removeTitle').textContent=item.file?'Remove audio file?':'Delete saved project?'
+    $('removeName').textContent=item.name
+    $('removeNote').textContent=item.file?'The original file and your projects will stay intact.':'This saved copy will be permanently deleted. Your open tracks will stay intact.'
+    $('confirmRemove').textContent=item.file?'Remove':'Delete'
+    dialog.returnValue=''
+    const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}))
+    dialog.showModal()
+    await closed
+    if(dialog.returnValue!=='remove') return
     lock(true)
     try {
       await transact(db,item.file?'files':'projects','delete',item.id)
@@ -240,7 +351,7 @@ export function projects(snapshot,load,pause,restore,clean) {
   }
   $('leave').onclick=close
   library.oncancel=e=>{if(busy)e.preventDefault()}
-  library.onclose=()=>{clearTimeout(timer);token++}
+  library.onclose=()=>{clearTimeout(timer);token++;items=[];entries=[]}
   $('projects').onclick=async()=>{
     pause()
     saved.replaceChildren()

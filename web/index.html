@@ -136,6 +136,16 @@
 </div>
 <div class="library-foot"><span id="storage" role="status"></span><span id="instructions">← → Collections &nbsp; ↑ ↓ Browse &nbsp; Enter Open</span></div>
 </dialog>
+<input id="relink" type="file" hidden>
+<dialog id="removeCopy" aria-labelledby="removeTitle" aria-describedby="removeName removeNote">
+<h2 id="removeTitle"></h2>
+<div id="removeName"></div>
+<p id="removeNote"></p>
+<form method="dialog" class="buttons">
+<button value="cancel" autofocus>Cancel</button>
+<button id="confirmRemove" value="remove" class="primary">Delete</button>
+</form>
+</dialog>
 <dialog id="saveAs" aria-labelledby="saveTitle">
 <form>
 <h2 id="saveTitle">Save a copy</h2>
