@@ -13,14 +13,21 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 - Move clips between tracks by pointer and keyboard, undo, resize, pan in the mixer and adjust fades. Check track, master and simulated microphone meters.
 - Decode ZIP entries and chunked PCM with FFmpeg, cancel export and simulate a storage quota failure. Check 601 seconds of alignment with a split across 60 WAV chunk boundaries.
 
+## Hemitone command-line tool
+
+- Preview in development. Pack the private Node.js CLI with `npm pack ./cli` and install the archive globally. Run `hemitone convert input.wav --to mp3` or `hemitone analyze input.wav --json`.
+- Use local FFprobe and FFmpeg for stream discovery, decoding, resampling and conversion. Reuse the WebAssembly peak detector for streamed analysis.
+- Verify all eight output formats, lossless round trips, levels, invalid files, destination collisions and cleanup with `npm run test:cli`. Check the packed command from outside the checkout.
+- Later release step. Verify the package name and installation on Windows, Linux and macOS before enabling npm publication.
+
 ## Offline and native checks
 - Edge passed installability checks. Edge and Firefox reloaded offline, generated audio, metered playback and exported MP3. Windows WebKit loaded the offline shell but lacked Web Audio. Cache cleanup preserved unrelated caches.
-- Blood 0.0.29 cross-compiled the Linux x86-64 static library. A relocatable link against tests/native.c resolved all six engine exports. Runtime execution is pending. Windows DLL linking needs MSVC runtime libraries.
+- The Blood 0.0.29 engine and C host [passed on Linux x64, Windows x64 and macOS ARM64](https://github.com/paisenpai/hemitone/actions/runs/53177384426).
 
 ## Remaining work
 - Check physical touch, microphones, headphone monitoring, Safari audio, screen readers and drift in real recordings.
-- Test an actual PWA installation and upgrade with a previous release open. Measure peak memory on mobile and stream compressed formats.
-- Run the native host on Linux, build on Windows with the C++ build tools, and verify macOS before packaging.
+- Test an actual PWA installation and upgrade with a previous release open. Measure peak memory on mobile. Web exports now process all four formats in chunks.
+- Check the Windows desktop preview and plan Linux and macOS packaging.
 
 ## Reproduce the Linux host check
 
