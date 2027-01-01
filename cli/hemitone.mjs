@@ -1,28 +1,35 @@
 #!/usr/bin/env node
 import {parseArgs} from 'node:util'
 import {extname,parse,resolve,join} from 'node:path'
-import {stat} from 'node:fs/promises'
+import {batch,discover} from './batch.mjs'
 import {analyze,convert,formats} from './audio.mjs'
-import {readFileSync} from 'node:fs'
+import {readFileSync,statSync} from 'node:fs'
 
 const pkg=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8'))
 const help=`Hemitone ${pkg.version} · local audio tools
 
-  hemitone convert <input> --to <format> [-o <output>] [options]
+  hemitone convert <input...> --to <format> [-o <output>] [options]
+  hemitone batch <files, folders or globs...> --to <format> [options]
   hemitone analyze <input> [--json]
 
 Formats: wav, aiff, flac, mp3, m4a, aac, ogg, opus
-  -o, --output       Default: input directory and stem with new extension
+  -o, --output       Single output file (default: beside the input)
+  -d, --output-dir   Batch directory, created if needed (default: beside inputs)
+      --name         Batch stem template, e.g. "{index}-{name}"
       --bitrate      Lossy formats only, e.g. 192k
       --sample-rate  Output rate in Hz, e.g. 44100
       --channels     1 (mono) or 2 (stereo)
-      --json         Write one JSON object to stdout
+      --json         One object on stdout. Batch: succeeded, failed, results[]
   -h, --help         Show this help
   -v, --version      Show version
 
   hemitone convert input.wav --to mp3 --bitrate 192k
   hemitone analyze input.wav --json
 
+  hemitone batch downloads "takes/**/*.wav" --to flac -d out --json
+
+Folders scan one level. Quote ** globs for nested files. Name conflicts get (2), (3)…
+Exit: 0 success, 1 failed, 2 usage, 3 partial success.
 Requires ffmpeg and ffprobe on PATH. Existing files are never replaced.`
 
 function usage(message) {
@@ -34,29 +41,34 @@ function options() {
   try {
     args=parseArgs({allowPositionals:true,options:{
       help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},json:{type:'boolean'},
-      to:string,output:{...string,short:'o'},bitrate:string,'sample-rate':string,channels:string
+      to:string,'output-dir':{...string,short:'d'},name:string,output:{...string,short:'o'},bitrate:string,'sample-rate':string,channels:string
     }})
   } catch(e) {usage(e.message)}
   const {values:v,positionals:[command,path,...extra]}=args
   if(v.help || process.argv.length===2) return help
   if(v.version) return pkg.version
-  if(!['analyze','convert'].includes(command) || !path || extra.length)
-    usage('Expected convert or analyze and one local input file.')
-  for(const p of [path,v.output]) {
+  if(!['analyze','convert','batch'].includes(command) || !path || (command==='analyze' && extra.length))
+    usage('Expected local files for convert or batch, or one file for analyze.')
+  for(const p of [path,...extra,v.output,v['output-dir']]) {
     if(p!==undefined && (!p || /^[a-z][a-z0-9+.-]*:\/\//i.test(p) || /^[\\/]{2}/.test(p)))
       usage('Use local file paths only.')
   }
   const input=resolve(path)
   if(command==='analyze') {
     if(Object.keys(v).some(k=>k!=='json')) usage('Only --json applies to analyze.')
+    const info=statSync(input)
+    if(!info.isFile() || !info.size) throw Error('Expected a nonempty audio file: '+input)
     return {command,input,json:v.json}
   }
   const format=v.to?.toLowerCase()
   if(!Object.hasOwn(formats,format)) usage('Choose an output format with --to.')
+  const outputDir=v['output-dir'] && resolve(v['output-dir'])
+  const template=v.name??'{name}'
+  if(!template.trim() || /[<>:"/\\|?*\x00-\x1f{}]/.test(template.replace(/\{(name|index)\}/g,'')) || /^[.]+$/.test(template))
+    usage('Use a filename stem with {name} and/or {index}, without directory separators.')
   const {dir,name}=parse(input)
   const output=v.output===undefined?join(dir,name+'.'+format):resolve(v.output)
   if(extname(output).toLowerCase()!=='.'+format) usage('Output extension must match --to.')
-  if(output===input) usage('Choose a different path with --output.')
   const {bitrate,channels,'sample-rate':rate}=v
   if(channels!==undefined && !['1','2'].includes(channels)) usage('Channels must be 1 or 2.')
   const spec=formats[format]
@@ -68,15 +80,22 @@ function options() {
     if(format==='mp3' && ![32,40,48,56,64,80,96,112,128,160,192,224,256,320].includes(parseInt(bitrate)))
       usage('Unsupported MP3 bitrate. Try 128k, 192k or 320k.')
   }
-  return {command,input,output,format,channels,rate,bitrate:bitrate && parseInt(bitrate)+'k',json:v.json}
+  const opts={format,channels,rate,bitrate:bitrate && parseInt(bitrate)+'k',json:v.json}
+  const {entries,expanded}=discover([path,...extra])
+  if(command==='batch' || extra.length || outputDir || v.name!==undefined || expanded) {
+    if(v.output!==undefined) usage('Use --output-dir for batch jobs.')
+    return {...opts,command:'batch',entries,template,outputDir}
+  }
+  if(output===input) usage('Choose a different path with --output.')
+  if(entries[0].error) throw Error(entries[0].error)
+  return {...opts,command,input,output}
 }
 
 try {
   const args=options()
   if(typeof args==='string') console.log(args)
+  else if(args.command==='batch') await batch(args)
   else {
-    const info=await stat(args.input)
-    if(!info.isFile() || !info.size) throw Error('Expected a nonempty audio file: '+args.input)
     const result=await (args.command==='convert'?convert(args):analyze(args))
     const db=value=>value===null?'-inf':value.toFixed(2)
     if(args.json) console.log(JSON.stringify(result))

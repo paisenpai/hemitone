@@ -3,6 +3,7 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import {types} from '../assets.mjs'
+import {execFileSync} from 'node:child_process'
 
 let release=1
 const server=createServer(async(req,res)=>{
@@ -74,6 +75,15 @@ try {
   console.log('Reopened',await versions(reopened))
   assert.equal(await version(reopened),'2')
   assert.equal(await reopened.isVisible('#upgrade'),false)
+  if(install) {
+    const buffer=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=duration=1','-f','wav','-'])
+    await reopened.click('#quick')
+    await reopened.setInputFiles('#quickFiles',['first.wav','second.wav'].map(name=>({name,mimeType:'audio/wav',buffer})))
+    await reopened.click('#quickRun')
+    await reopened.getByText('Download ZIP',{exact:true}).waitFor({timeout:10000})
+    assert.equal(await reopened.locator('#queue [data-state=done]').count(),2)
+    console.log('Installed offline Quick Convert passed')
+  }
   console.log('Open editor retained old worker. Offline reopen used new worker.')
 } finally {
   try {if(installed) await cdp.send('PWA.uninstall',{manifestId})}

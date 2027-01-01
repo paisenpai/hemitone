@@ -61,7 +61,7 @@ function record(size) {
   const view=new DataView(new ArrayBuffer(size))
   return {bytes:view.buffer,u16:(i,n)=>view.setUint16(i,n,true),u32:(i,n)=>view.setUint32(i,n,true)}
 }
-async function archive(entries,signal) {
+export async function archive(entries,signal) {
   const files=[],directory=[]
   let offset=0,length=0
   for(const {name,blob} of entries) {

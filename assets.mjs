@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 export const types = {'index.html':'text/html','app.js':'text/javascript','audio.js':'text/javascript','worker.js':'text/javascript','lame.js':'text/javascript','style.css':'text/css','engine.wasm':'application/wasm'}
-types['recovery.js']=types['export.js']=types['menus.js']=types['projects.js']='text/javascript'
+types['quick.js']=types['recovery.js']=types['export.js']=types['menus.js']=types['projects.js']='text/javascript'
 types['fonts/syne.woff2']=types['fonts/space-grotesk.woff2']='font/woff2'
 types['icon-192.png']=types['icon-512.png']='image/png'
 types['manifest.webmanifest']='application/manifest+json'

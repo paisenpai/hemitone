@@ -673,3 +673,31 @@ body header #record[aria-pressed=true] span{display:inline;font-variant-numeric:
   body header:has(#listen:not([hidden])) :is(#projects,strong,.project){display:none}
   header:has(#listen:not([hidden])) #inputMeter{flex:1}
 }
+.startActions,.quickHead,.quickOptions,#queue li{display:flex;align-items:center;gap:10px}
+.startActions{pointer-events:auto}
+#quick{height:46px;padding:0 21px;border-radius:26px;background:#ffffff12;border:1px solid #ffffff25}
+#quick:hover,#quickPick:hover{background:#ffffff20}
+#converter{width:min(530px,94vw);max-height:92dvh;background:linear-gradient(145deg,#4614218a,transparent 55%),#19151bf2}
+.quickHead{justify-content:space-between}
+.quickHead h2{margin:0;font-size:24px}
+#quickClose,#queue button{padding:0;width:36px;flex:none}
+#quickPick{width:100%;height:78px;margin:20px 0 8px;border:1px dashed #ffbdc352;background:#ffffff08;border-radius:18px}
+#queue{max-height:30dvh;overflow:auto;list-style:none;padding:0;margin:0}
+#queue li{border-bottom:1px solid #ffffff12;font-size:13px;padding:5px 0}
+#queue span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#queue button{background:transparent;border:none;font-size:20px}
+#queue small{max-width:49%;overflow-wrap:anywhere;color:#ccbdc3;font-size:12px}
+#queue [data-state=done] small{color:#a0e6c8}
+#queue [data-state=failed] small{color:#ff979f}
+.quickOptions{margin:20px 0}
+.quickOptions label{display:grid;gap:7px;grid-template-columns:1fr;flex:1;font-size:12px;color:#d9cbd0;margin:0;min-width:0}
+.quickOptions select{width:100%;min-width:0}
+#quickStatus{color:#e0d6d9;font-size:13px}
+#quickClear{height:32px;font-size:12px}
+#quickRun{width:100%;height:46px;margin-top:15px}
+@media(max-width:440px),(max-height:530px){
+  .startActions,.quickOptions{gap:6px}
+  #empty .startActions button{font-size:13px;padding:0 12px;height:40px}
+  #converter{padding:17px}
+  .quickOptions select{padding:0 3px;font-size:12px}
+}

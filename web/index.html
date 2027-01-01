@@ -69,7 +69,10 @@
 <div class="drop-glass">
 <canvas width="480" height="148" aria-hidden="true"></canvas>
 <h1>Drop audio here</h1>
+<div class="startActions">
 <button data-i="plus" class="primary" id="add">Import audio</button>
+<button id="quick" aria-haspopup="dialog">Quick convert</button>
+</div>
 <small>MP3 · WAV · FLAC · OGG · M4A · OPUS</small>
 </div>
 </div>
@@ -171,6 +174,19 @@
 </form>
 </dialog>
 <dialog id="details" aria-labelledby="detailsTitle"><h2 id="detailsTitle"></h2><p></p><form method="dialog"><button>Close</button></form></dialog>
+<dialog id="converter" aria-labelledby="quickTitle">
+<div class="quickHead"><h2 id="quickTitle">Quick convert</h2><button id="quickClose" data-i="close" title="Close converter"></button></div>
+<input id="quickFiles" type="file" multiple hidden accept="audio/*,.wav,.aiff,.mp3,.m4a,.ogg,.opus,.flac,.aac,.webm">
+<button id="quickPick" data-i="import" autofocus>Drop files or choose audio</button>
+<ul id="queue" aria-label="Conversion queue"></ul>
+<div class="quickOptions">
+<label>Format<select id="quickFormat"><option value="mp3">MP3</option><option value="wav">WAV</option><option value="flac">FLAC</option><option value="aiff">AIFF</option></select></label>
+<label id="quickQuality">Bitrate<select id="quickBitrate"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label>
+<label>Sample rate<select id="quickRate"><option value="32000">32 kHz</option><option value="44100" selected>44.1 kHz</option><option value="48000">48 kHz</option></select></label>
+</div>
+<div class="quickHead"><span id="quickStatus" role="status">No files selected</span><button id="quickClear" hidden>Clear</button></div>
+<button id="quickRun" class="primary" disabled>Convert</button>
+</dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
 <form>
 <h2 id="settingsTitle">Export audio</h2>

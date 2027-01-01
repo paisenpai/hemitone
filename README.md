@@ -6,15 +6,22 @@ Record, edit and mix audio in your browser, or [convert and analyze files from t
 
 Drop two recordings onto the timeline, line them up and export one mix. Or open a single file, select a few seconds and save just that part as WAV, FLAC, MP3 or AIFF.
 
+## Quick convert
+
+Choose **Quick convert** on the home screen or **File → Quick Convert** inside a project. Drop files into the converter or use the file picker. Select MP3, WAV, FLAC or AIFF, set the sample rate and choose a bitrate for MP3. Press **Convert**, then **Download ZIP**. A single input gets a direct download.
+
+Each row shows its output name or error. If one file fails, the ZIP still includes the successful files. Duplicate names get numbered suffixes. Files are processed one at a time, outside the timeline and Audio files library. The browser must support decoding the input. Each batch accepts up to 100 mono or stereo files, 256 MiB and 20 minutes each, with a combined output limit of 1 GiB.
+
 ## Command line
 
 Install Node.js 22 or newer and put both `ffmpeg` and `ffprobe` on your PATH. The CLI preview is available from this checkout. From the repository root, build the package and install it globally.
 
 ```sh
 npm pack ./cli
-npm install -g ./hemitone-0.1.0.tgz
+npm install -g ./hemitone-0.2.0.tgz
 hemitone --help
 hemitone convert input.wav --to mp3
+hemitone batch recordings --to mp3 --output-dir listening
 hemitone analyze input.wav
 ```
 
@@ -38,7 +45,41 @@ The CLI keeps mono or stereo and downmixes extra channels to stereo. It keeps su
 
 FFprobe identifies the first audio stream. FFmpeg reads local WAV, AIFF, FLAC, MP3, Ogg, Opus, AAC, M4A, MP4, WebM, Matroska and ASF files, decodes the audio, and handles resampling and encoding. For analysis, Node streams decoded samples through Hemitone's bundled WebAssembly peak detector and calculates duration, RMS and full-scale sample count across all channels. No audio is uploaded or added to the editor library.
 
+### Batch jobs
+
+```sh
+hemitone batch intro.wav "take 2.flac" --to mp3 --bitrate 192k -d review
+hemitone batch downloads --to wav --channels 1 --sample-rate 16000 -d speech
+hemitone batch "sessions/**/*.wav" --to flac --name "{index}-{name}" -d archive --json
+```
+
+Use `batch` for a consistent result shape, even with one file. `convert` also switches to batch mode for multiple inputs, folders, globs, `--output-dir` or `--name`. Folders include common audio and media extensions at the top level. Quote globs to let Hemitone expand them, using `**` to include subfolders. A literal file such as `session [id].webm` takes priority over pattern matching.
+
+Hemitone resolves the queue before writing. It keeps argument order, sorts each expansion and skips repeated paths. Outputs go beside the inputs unless you specify `-d` or `--output-dir`, which creates the folder if needed. The default stem is `{name}`. Add `{index}` for the one-based queue position, starting at 01. Hemitone supplies the extension and adds ` (2)`, ` (3)` and so on for collisions. Single-file `-o` still refuses an existing destination.
+
+### Local files from yt-dlp
+
+Use a dedicated folder for recordings you own or have permission to download. After [yt-dlp](https://github.com/yt-dlp/yt-dlp#output-template) finishes, pass that folder or the final local filenames to Hemitone. For example, in a POSIX shell with `SOURCE_URL` set to your recording:
+
+```sh
+yt-dlp -f bestaudio -P downloads --print after_move:filepath "$SOURCE_URL" &&
+  hemitone batch downloads --to mp3 --bitrate 192k --output-dir converted
+```
+
+Only yt-dlp handles the URL. The CLI reads the first audio stream directly from local WebM, M4A and other supported files. For a single download, quote the printed filename when passing it to `hemitone convert`. Keep the output directory separate so future runs only scan your originals.
+
 ### Scripts and coding agents
+
+Use `hemitone batch --help` to discover options. With `--json`, stdout contains one object with counts `succeeded` and `failed` and an ordered `results` array. Each result has `input` and `ok`, plus either `output` and audio metadata or an `error`. Check the exit code before parsing. This example preserves the partial-success status and lists only failed inputs.
+
+```sh
+status=0
+hemitone batch downloads --to opus -d listening --json > report.json || status=$?
+if [ "$status" -ne 2 ]; then
+  jq -r '.results[] | select(.ok == false) | [.input, .error] | @tsv' report.json
+fi
+exit "$status"
+```
 
 Pass `--json` for a single JSON object on stdout. For example, in a POSIX shell with `jq`, check for full-scale samples before converting.
 
@@ -51,7 +92,7 @@ hemitone convert "$1" --to mp3 --bitrate 192k --output "$2" --json
 
 An agent can run `hemitone analyze "take.wav" --json`, inspect `durationSeconds`, `sampleRate`, `channels`, `peakDbfs`, `rmsDbfs` and `clippedSamples`, then convert to a fresh path and read `output` from the result. Silence yields `null` for both dBFS values. A full-scale sample has an absolute value of at least 1.
 
-Exit code **0** means success. **2** means invalid arguments. **1** means a file, tool or codec error. Read stderr on failure. If a destination exists, choose a new name. Hemitone uses a hard link to publish the finished file without overwriting anything. Use a writable local filesystem that supports hard links. Run `npm run test:cli` for the command-line tests.
+Exit code **0** means all jobs succeeded, **1** means none succeeded, **2** means invalid arguments and **3** means partial success. Usage errors go to stderr. For JSON batches, read individual errors from the report. Hemitone uses a hard link to publish each finished file without overwriting anything. Use a writable local filesystem that supports hard links. Run `npm run test:cli` and `npm run test:batch` for conversion tests.
 
 ## First mix
 

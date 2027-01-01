@@ -1,5 +1,6 @@
 import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
 import {exportAudio,exportMinutes} from './export.js'
+import {quickConvert} from './quick.js'
 import {menuBar} from './menus.js'
 import {recovery} from './recovery.js'
 import {projects,audioKey,rememberImports} from './projects.js'
@@ -881,11 +882,21 @@ $('files').onchange=()=>{
 }
 $('add').onclick=$('import').onclick=()=>$('files').click()
 const main=document.querySelector('main')
+const quick=quickConvert(()=>{
+  if(loading || recorder || applying || creating) {
+    hint('Finish the current operation first.')
+    return false
+  }
+  pause()
+  return true
+})
+$('quick').onclick=()=>quick()
 window.ondragover=e=>{e.preventDefault();main.classList.add('over')}
 window.ondragleave=e=>{if(!e.relatedTarget) main.classList.remove('over')}
 window.ondrop=e=>{
   e.preventDefault()
   main.classList.remove('over')
+  if($('converter').open || e.target.closest?.('#quick')) return quick([...e.dataTransfer.files])
   load([...e.dataTransfer.files],tracks.length && main.contains(e.target)?Math.min(3600,snapTime(position(e))):0)
 }
 $('help').onclick=()=>$('guide').showModal()
@@ -1482,7 +1493,7 @@ menuBar(()=>{
   ]
   const canMix=!busy && duration()<=600 && tracks.some(t=>!t.mute && (t.solo || !tracks.some(x=>x.solo)))
   return {
-    File:[click('Projects…','projects'),click('Import Audio…','import'),['Save a Copy…',saveCopy,'Ctrl+S',!track || $('projects').disabled],null,click('Export Audio…','export')],
+    File:[click('Projects…','projects'),click('Import Audio…','import'),['Quick Convert…',()=>quick(),null,busy],['Save a Copy…',saveCopy,'Ctrl+S',!track || $('projects').disabled],null,click('Export Audio…','export')],
     Edit:[click('Undo','undo','Ctrl+Z'),click('Redo','redo','Ctrl+Shift+Z'),null,click('Split','split','S'),click('Trim to Selection','trim','T'),click('Duplicate','copy','Ctrl+D'),click('Delete','remove','Del')],
     Select:[
       selectAll,['None',()=>seek(cursor),null,!range],null,
