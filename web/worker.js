@@ -1,12 +1,16 @@
 // Dedicated job. Releasing the worker also releases the Wasm heap.
 const block = 16384
-self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
+let e,ptr,encoder
+self.onmessage = async ({data:{planes, rate, format, bitrate, effect, final=true}}) => {
   try {
-    const {instance:{exports:e}} = await WebAssembly.instantiateStreaming(fetch('./engine.wasm'))
-    e.__wasm_call_ctors?.()
+    if(!e) {
+      const {instance}=await WebAssembly.instantiateStreaming(fetch('./engine.wasm'))
+      e=instance.exports
+      e.__wasm_call_ctors?.()
+      ptr=e.blood_alloc(block * 8 + (rate+4)*4, 16) >>> 0
+    }
     const count = planes.length, frames = planes[0].length
     const size = frames * count * 2
-    const ptr = e.blood_alloc(block * 8 + (rate+4)*4, 16) >>> 0
     if (!ptr || !e.hemitone_header(ptr,11,rate,count,size)) throw Error('Invalid parameters')
     const memory = e.memory.buffer
     const dest = ptr + block * 4
@@ -112,8 +116,10 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
         break
       }
       case 'mp3': {
-        const {Mp3Encoder} = await import('./lame.js')
-        const encoder = new Mp3Encoder(count,rate,bitrate)
+        if(!encoder) {
+          const {Mp3Encoder}=await import('./lame.js')
+          encoder=new Mp3Encoder(count,rate,bitrate)
+        }
         const pcm = new Int16Array(output.buffer,44)
         const chunks = []
         const left = new Int16Array(1152), right = new Int16Array(1152)
@@ -125,7 +131,7 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
           }
           chunks.push(encoder.encodeBuffer(left.subarray(0,n),right.subarray(0,n)))
         }
-        chunks.push(encoder.flush())
+        if(final) chunks.push(encoder.flush())
         bytes = new Uint8Array(await new Blob(chunks).arrayBuffer())
         break
       }

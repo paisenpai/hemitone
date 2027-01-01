@@ -41,8 +41,14 @@ try {
   await click('#export')
   await page.selectOption('#format','mp3')
   await page.evaluate(()=>{
+    const note=document.querySelector('#note')
+    const observer=new MutationObserver(()=>{
+      if(!note.textContent.startsWith('Encoding')) return
+      observer.disconnect()
+      document.querySelector('#cancel').click()
+    })
+    observer.observe(note,{childList:true})
     document.querySelector('#save').click()
-    document.querySelector('#cancel').click()
   })
   await page.getByText('Export canceled').waitFor()
   assert.equal(downloads,0)
@@ -66,8 +72,14 @@ try {
   assert.ok(a.equals(decode(dir+names[1])))
   assert.ok(a.equals(decode(await save('aiff','track'))))
   assert.ok(Math.abs(a.readInt16LE(44100*20+20))>3000)
+  const mp3=decode(await save('mp3','track'))
+  assert.ok(mp3.length>=a.length && mp3.length-a.length<3*1152*2)
+  // At 44.1 kHz, 22 cycles of the 440 Hz tone span exactly 2205 samples.
+  for(let i=441000;i<444000;i++) {
+    assert.ok(Math.abs(mp3.readInt16LE(i*2)-mp3.readInt16LE((i-2205)*2))<1500)
+  }
   assert.deepEqual(errors,[])
-  console.log('Chunked PCM, batch, cancel and quota checks passed')
+  console.log('Chunked PCM and MP3, batch, cancel and quota checks passed')
 } finally {
   await browser.close()
   server.close()

@@ -29,7 +29,24 @@ try {
     const value=pcm.readInt16LE((second*44100+25)*2)
     assert.ok(Math.abs(value-8190)<10,'Unexpected level at '+second+'s: '+value)
   }
-  console.log('601 s aligned tracks with split and 60 export boundaries passed')
+  await page.click('#export')
+  await page.selectOption('#format','mp3')
+  assert.match(await page.textContent('#note'),/60 min max/)
+  const mp3=page.waitForEvent('download')
+  await page.click('#save')
+  const path='tests/tmp/long-export.mp3'
+  await (await mp3).saveAs(path)
+  const decoded=execFileSync('ffmpeg',['-v','error','-i',path,'-f','s16le','-'],{maxBuffer:60000000})
+  // Allow one encoder delay and final padding for the entire file.
+  assert.ok(decoded.length>=pcm.length && decoded.length-pcm.length<3*1152*2)
+  for(let second=10;second<=600;second+=10) {
+    for(let i=second*44100-200;i<second*44100+3000;i+=100) {
+      let peak=0
+      for(let j=i;j<i+100;j++) peak=Math.max(peak,Math.abs(decoded.readInt16LE(j*2)))
+      assert.ok(peak>6000,'MP3 dropout near '+second+'s')
+    }
+  }
+  console.log('601 s WAV and MP3 with split and 60 export boundaries passed')
 } finally {
   await browser.close()
   server.close()

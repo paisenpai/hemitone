@@ -1,29 +1,34 @@
 export const rate = 44100
 
+// Each job owns one worker. Submit buffers serially to preserve encoder state.
+export async function withAudioWorker(job,signal) {
+  signal?.throwIfAborted()
+  const worker=new Worker('./worker.js',{type:'module'})
+  function process(buffer,{format,bitrate,effect,final=true}) {
+    return new Promise((resolve,reject)=>{
+      signal?.throwIfAborted()
+      const abort=()=>reject(signal.reason)
+      signal?.addEventListener('abort',abort,{once:true})
+      worker.onmessage=({data})=>{
+        signal?.removeEventListener('abort',abort)
+        if(data.error) reject(Error(data.error))
+        else resolve(data)
+      }
+      worker.onerror=()=>{
+        signal?.removeEventListener('abort',abort)
+        reject(Error('Audio worker failed'))
+      }
+      const planes=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
+      // Keep the source buffers for live editing. Offline renders can be transferred.
+      worker.postMessage({planes,format,rate:buffer.sampleRate,bitrate,effect,final},format==='peaks'?[]:planes.map(p=>p.buffer))
+    })
+  }
+  try {return await job(process)}
+  finally {worker.terminate()}
+}
+
 export function processBuffer(buffer,format,bitrate,effect,signal) {
-  return new Promise((resolve,reject)=>{
-    const worker = new Worker('./worker.js',{type:'module'})
-    const abort=()=>{
-      signal?.removeEventListener('abort',abort)
-      worker.terminate()
-      reject(signal.reason)
-    }
-    signal?.addEventListener('abort',abort,{once:true})
-    worker.onmessage = ({data})=>{
-      signal?.removeEventListener('abort',abort)
-      worker.terminate()
-      if (data.error) reject(Error(data.error))
-      else resolve(data)
-    }
-    worker.onerror = () => {
-      signal?.removeEventListener('abort',abort)
-      worker.terminate()
-      reject(Error('Audio worker failed'))
-    }
-    const planes = Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
-    // Keep the source buffers for live editing. Offline renders can be transferred.
-    worker.postMessage({planes,format,rate:buffer.sampleRate,bitrate,effect},format==='peaks'?[]:planes.map(p=>p.buffer))
-  })
+  return withAudioWorker(process=>process(buffer,{format,bitrate,effect}),signal)
 }
 
 // Read independent channels so anti-phase signals never disappear on the meter.

@@ -1,36 +1,39 @@
-import {processBuffer,render} from './audio.js'
+import {withAudioWorker,render} from './audio.js'
 
-// Render PCM in bounded segments. FLAC and MP3 need one continuous encoder.
+// The FLAC encoder still requires a complete PCM buffer.
+export const exportMinutes=format=>format==='flac'?10:60
 async function encode(job,settings,signal,progress) {
   const {format,channels,rate,bitrate,volume}=settings
   const pcm=format==='wav' || format==='aiff'
   const frames=Math.round((job.to-job.from)*rate)
-  const limit=pcm?3600:600
+  const limit=exportMinutes(format)*60
   if(frames<1 || frames>rate*limit) throw Error('Choose audio up to '+limit/60+' minutes for '+format.toUpperCase()+'.')
-  const step=pcm?rate*10:frames
+  const step=format==='flac'?frames:rate*10
   const parts=[]
-  for(let i=0;i<frames;i+=step) {
-    signal.throwIfAborted()
-    const next=Math.min(frames,i+step)
-    progress('Rendering',i/frames)
-    const mix=await render(job.tracks,job.from+i/rate,job.from+next/rate,volume,channels,rate)
-    signal.throwIfAborted()
-    progress('Encoding',(i+next)/2/frames)
-    const bytes=await processBuffer(mix,format,bitrate,null,signal)
-    if(pcm && !i) {
-      const view=new DataView(bytes.buffer,bytes.byteOffset)
-      const size=frames*channels*2
-      if(format==='wav') {
-        view.setUint32(4,size+36,true)
-        view.setUint32(40,size,true)
-      } else {
-        view.setUint32(4,size+46)
-        view.setUint32(22,frames)
-        view.setUint32(42,size+8)
+  await withAudioWorker(async process=>{
+    for(let i=0;i<frames;i+=step) {
+      signal.throwIfAborted()
+      const next=Math.min(frames,i+step)
+      progress('Rendering',i/frames)
+      const mix=await render(job.tracks,job.from+i/rate,job.from+next/rate,volume,channels,rate)
+      signal.throwIfAborted()
+      progress('Encoding',(i+next)/2/frames)
+      const bytes=await process(mix,{format,bitrate,final:next===frames})
+      if(pcm && !i) {
+        const view=new DataView(bytes.buffer,bytes.byteOffset)
+        const size=frames*channels*2
+        if(format==='wav') {
+          view.setUint32(4,size+36,true)
+          view.setUint32(40,size,true)
+        } else {
+          view.setUint32(4,size+46)
+          view.setUint32(22,frames)
+          view.setUint32(42,size+8)
+        }
       }
+      parts.push(new Blob([pcm && i?bytes.subarray(format==='wav'?44:54):bytes]))
     }
-    parts.push(new Blob([i?bytes.subarray(format==='wav'?44:54):bytes]))
-  }
+  },signal)
   return new Blob(parts,{type:format==='mp3'?'audio/mpeg':'audio/'+format})
 }
 

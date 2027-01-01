@@ -43,7 +43,7 @@ Every format supports mono or stereo at 32, 44.1 or 48 kHz. Tags and cover art a
 
 **Input** depends on the browser. Tested in Edge on Windows with WAV, MP3, FLAC, Ogg Vorbis, Opus, M4A and AAC. AIFF export works, but AIFF import failed in Edge.
 
-**Limits** are 256 MiB and 20 minutes per input, with up to 512 MiB of decoded source audio per project. WAV and AIFF exports can run up to 60 minutes per file. MP3 and FLAC support up to 10 minutes.
+**Limits** are 256 MiB and 20 minutes per input, with up to 512 MiB of decoded source audio per project. WAV, AIFF and MP3 exports render in 10-second chunks and support up to 60 minutes per file. FLAC supports up to 10 minutes.
 
 ## Development
 

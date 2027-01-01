@@ -1,5 +1,5 @@
 import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
-import {exportAudio} from './export.js'
+import {exportAudio,exportMinutes} from './export.js'
 import {menuBar} from './menus.js'
 import {recovery} from './recovery.js'
 import {projects} from './projects.js'
@@ -859,8 +859,7 @@ function options() {
   const mp3=$('format').value==='mp3'
   $('quality').hidden=!mp3
   const batch=$('source').value==='batch'
-  const long=['wav','aiff'].includes($('format').value)
-  $('note').textContent=(batch?'One file per track · ':mp3?'Bitrate in kbps · ':'16-bit PCM · ')+(long?'60':'10')+' min max'
+  $('note').textContent=(batch?'One file per track · ':mp3?'Bitrate in kbps · ':'16-bit PCM · ')+exportMinutes($('format').value)+' min max'
   $('save').textContent=batch?'Download ZIP':'Download'
 }
 $('source').onchange=$('format').onchange=options
