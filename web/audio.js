@@ -1,14 +1,22 @@
 export const rate = 44100
 
-export function processBuffer(buffer,format,bitrate,effect) {
+export function processBuffer(buffer,format,bitrate,effect,signal) {
   return new Promise((resolve,reject)=>{
     const worker = new Worker('./worker.js',{type:'module'})
+    const abort=()=>{
+      signal?.removeEventListener('abort',abort)
+      worker.terminate()
+      reject(signal.reason)
+    }
+    signal?.addEventListener('abort',abort,{once:true})
     worker.onmessage = ({data})=>{
+      signal?.removeEventListener('abort',abort)
       worker.terminate()
       if (data.error) reject(Error(data.error))
       else resolve(data)
     }
     worker.onerror = () => {
+      signal?.removeEventListener('abort',abort)
       worker.terminate()
       reject(Error('Audio worker failed'))
     }

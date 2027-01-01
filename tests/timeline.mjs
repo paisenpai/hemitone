@@ -17,7 +17,9 @@ try {
     await page.locator('#fx').getByText(label,{exact:true}).click()
   }
   async function drag(selector,dx,dy) {
-    const {x,y,width,height}=await page.locator(selector).first().boundingBox()
+    const control=page.locator(selector).first()
+    await control.hover()
+    const {x,y,width,height}=await control.boundingBox()
     await page.mouse.move(x+width/2,y+height/2)
     await page.mouse.down()
     await page.mouse.move(x+width/2+dx,y+height/2+dy,{steps:8})

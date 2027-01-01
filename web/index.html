@@ -3,6 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#310810">
 <title>Hemora · Audio editor</title>
 <link rel="preload" href="fonts/syne.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
@@ -149,7 +152,7 @@
 <dialog id="settings">
 <form>
 <h2>Export audio</h2>
-<label>Source<select id="source"><option value="mix">Entire mix</option><option value="range">Time selection</option><option value="track">Selected track</option></select></label>
+<label>Source<select id="source"><option value="mix">Entire mix</option><option value="range">Time selection</option><option value="track">Selected track</option><option value="batch">Each track (ZIP)</option></select></label>
 <label>Format<select id="format"><option value="wav">WAV · PCM</option><option value="mp3">MP3</option><option value="flac">FLAC</option><option value="aiff">AIFF · PCM</option></select></label>
 <label>Sample rate<select id="rate"><option>44100</option><option>48000</option><option>32000</option></select></label>
 <label>Channels<select id="channels"><option value="2">Stereo</option><option value="1">Mono</option></select></label>
@@ -159,13 +162,14 @@
 </form>
 </dialog>
 <dialog id="guide"><h2>Editor shortcuts</h2>
-<p>Drag a clip header to move it. Drag across a waveform to select time. Drag either edge to trim or restore audio. Split keeps both clips on the same track. Delete leaves a gap.</p>
+<p>Drag a header between tracks. Drag a waveform edge to trim or restore audio. The white dots control fades.</p>
 <pre>Ctrl S         Save a project copy
 Ctrl R         Repeat last effect
 Ctrl A         Select entire project
 Space          Play / pause
 Home / End     Jump to edge
-← / →          Seek one second
+← / →          Seek or nudge focused clip
+↑ / ↓          Move focused clip between tracks
 S / T          Split / trim
 Delete         Cut range or remove clip
 Ctrl D         Duplicate track

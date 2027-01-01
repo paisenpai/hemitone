@@ -69,6 +69,11 @@ export function projects(snapshot,load,pause,restore) {
   const tabs=[...library.querySelectorAll('.categories button')]
   let db,items=[],entries=[],category=0,index=0,token=0,timer,stars=new Set(),busy=false
   let lastSaved
+  // Dirty checks must not keep decoded audio alive after its undo entry expires.
+  function remember() {
+    lastSaved=snapshot()
+    for(const track of lastSaved.tracks) track.clips=new WeakRef(track.clips)
+  }
   const positions=[null,null,null]
   const report=e=>$('storage').textContent=e?.message||'Browser storage unavailable.'
   const close=()=>library.close()
@@ -80,7 +85,7 @@ export function projects(snapshot,load,pause,restore) {
     const same=lastSaved && state.name===lastSaved.name && state.master===lastSaved.master &&
       JSON.stringify(state.timing)===JSON.stringify(lastSaved.timing) &&
       state.tracks.length===lastSaved.tracks.length && state.tracks.every((track,i)=>
-        Object.keys(track).every(k=>track[k]===lastSaved.tracks[i][k]))
+        Object.keys(track).every(k=>track[k]===(k==='clips'?lastSaved.tracks[i].clips.deref():lastSaved.tracks[i][k])))
     return same || confirm('Leave this project without saving your edits?')
   }
   function focusEntry(next) {
@@ -183,13 +188,15 @@ export function projects(snapshot,load,pause,restore) {
       if(!data) throw Error('Saved item unavailable.')
       if(item.file) load([data])
       else {
+        const size=data.sources.reduce((n,source)=>n+source.planes.reduce((sum,p)=>sum+p.byteLength,0),0)
+        if(size>512*1024**2) throw Error('Project exceeds 512 MiB of decoded audio.')
         const buffers=data.sources.map(({rate,planes})=>{
           const buffer=new AudioBuffer({sampleRate:rate,length:planes[0].length,numberOfChannels:planes.length})
           planes.forEach((p,i)=>buffer.copyToChannel(p,i))
           return buffer
         })
         restore({...data,tracks:mapClips(data.tracks,t=>({...t,buffer:buffers[t.buffer]}))})
-        lastSaved=snapshot()
+        remember()
       }
       close()
     } catch(e) {report(e)}
@@ -272,7 +279,7 @@ export function projects(snapshot,load,pause,restore) {
       const created=Date.now()
       await transact(db,'projects','add',{...state,name,sources,tracks,created})
       $('name').value=name
-      lastSaved=snapshot()
+      remember()
       positions[0]=JSON.stringify([created,name])
       category=0
       saveAs.close()
@@ -285,7 +292,7 @@ export function projects(snapshot,load,pause,restore) {
         $('hint').textContent='Saved locally.'
         $('hint').classList.remove('ready')
       }
-    } catch(e) {$('saveError').textContent=e.message||'Could not save project.'}
+    } catch(e) {$('saveError').textContent=e.name==='QuotaExceededError'?'Browser storage full. Export your mix or free space and retry.':e.message||'Could not save project.'}
     finally {$('store').disabled=$('cancelSave').disabled=false}
   }
   document.addEventListener('keydown',e=>{

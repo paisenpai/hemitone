@@ -1,4 +1,5 @@
 import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
+import {exportAudio} from './export.js'
 import {menuBar} from './menus.js'
 import {projects} from './projects.js'
 
@@ -57,6 +58,31 @@ let tracks=[],active=0,cursor=0,range=null,scale=1,side=0
 let ctx,playing,loop=false,loading=false,serial=0,applying=false
 let storedCursor=null,showClipping=false
 const past=[],future=[]
+const projectLimit=512*1024**2
+const bytesOf=b=>b.numberOfChannels*b.length*4
+function sourceBytes(list,seen=new Set()) {
+  let total=0
+  for(const t of list) for(const {buffer} of t.clips) {
+    if(seen.has(buffer)) continue
+    seen.add(buffer)
+    total+=bytesOf(buffer)
+  }
+  return total
+}
+function checkBudget(list,extra=0) {
+  if(sourceBytes(list)+extra>projectLimit) throw Error('Project limit reached (512 MiB of decoded audio).')
+}
+function pruneHistory() {
+  const seen=new Set()
+  let bytes=sourceBytes(tracks,seen)
+  for(const stack of [past,future]) {
+    for(let i=stack.length-1;i>=0;i--) {
+      const extra=sourceBytes(stack[i].tracks,seen)
+      if(bytes+extra>projectLimit+128*1024**2) {stack.splice(0,i+1);break}
+      bytes+=extra
+    }
+  }
+}
 const duration=()=>Math.max(0,...tracks.map(t=>t.start+t.length))
 const volume=()=>+$('master').value/100
 const hint=message=>{
@@ -235,6 +261,7 @@ function tick() {
 }
 async function play() {
   if(playing || !tracks.length) return
+  if(!window.AudioContext) return hint('This browser lacks Web Audio support.')
   ctx ??= new AudioContext()
   await ctx.resume()
   if(playing || !tracks.length) return
@@ -419,10 +446,13 @@ $('closeMixer').onclick=toggleMixer
 function meterMarkup(label) {
   return '<div class="meter" role="meter" aria-label="'+label+'" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-60"><i></i><i></i></div>'
 }
+let timelineWidth=0
 function draw() {
+  pruneHistory()
   const scroll=$('scroll')
   side=document.querySelector('.ruler .side').offsetWidth
   const width=scroll.clientWidth-side
+  timelineWidth=width
   scale=Math.min(1200,width/Math.max(duration()*1.08,tracks.length?1:30)*2**Number($('zoom').value))
   const span=Math.max(width,Math.ceil(duration()*scale+width*.12))
   $('surface').style.width=span+side+'px'
@@ -696,7 +726,12 @@ $('zoom').oninput=draw
 $('in').onclick=()=>{$('zoom').stepUp(5);draw()}
 $('out').onclick=()=>{$('zoom').stepDown(5);draw()}
 $('fit').onclick=()=>{$('zoom').value=0;$('scroll').scrollLeft=0;draw()}
-new ResizeObserver(draw).observe($('scroll'))
+// A status message or mixer can change height while a pointer owns a clip.
+const layout=new ResizeObserver(()=>{
+  if($('scroll').clientWidth-document.querySelector('.ruler .side').offsetWidth!==timelineWidth) draw()
+})
+layout.observe($('scroll'))
+layout.observe(document.querySelector('.ruler .side'))
 
 function edit(action) {
   pause()
@@ -739,6 +774,7 @@ for(const id of ['remove','split','copy','trim']) $(id).onclick=()=>edit(id)
 async function load(files,at=0) {
   if(loading || recorder) return hint('Finish the current import or recording first.')
   if(!files.length) return
+  if(!window.OfflineAudioContext) return hint('This browser lacks Web Audio support.')
   loading=true
   $('add').disabled=$('import').disabled=true
   $('projects').disabled=true
@@ -747,13 +783,16 @@ async function load(files,at=0) {
   for (const file of files) {
     hint('Opening '+file.name+'…')
     try {
-      if(file.size>128*1024**2) throw Error('File exceeds 128 MiB')
+      if(file.size>256*1024**2) throw Error('File exceeds 256 MiB')
       const buffer=await decoder.decodeAudioData(await file.arrayBuffer())
-      if(buffer.numberOfChannels>2 || buffer.duration>600) throw Error('Use mono or stereo up to 10 minutes')
+      if(buffer.numberOfChannels>2 || buffer.duration>1200) throw Error('Use mono or stereo up to 20 minutes')
+      checkBudget([...tracks,...newTracks],bytesOf(buffer))
       const peaks=await processBuffer(buffer,'peaks')
       newTracks.push(newTrack(file.name,buffer,peaks,at))
     } catch(error) {failed.push(file.name+' — '+error.message)}
   }
+  try {checkBudget([...tracks,...newTracks])}
+  catch(error) {failed.push(error.message);newTracks.length=0}
   if(newTracks.length) {
     pause()
     checkpoint()
@@ -804,46 +843,55 @@ document.onkeydown=e=>{
 function options() {
   const mp3=$('format').value==='mp3'
   $('quality').hidden=!mp3
-  $('note').textContent=(mp3?'Bitrate in kbps':'16-bit PCM')+' · 10 min max'
+  const batch=$('source').value==='batch'
+  const long=['wav','aiff'].includes($('format').value)
+  $('note').textContent=(batch?'One file per track · ':mp3?'Bitrate in kbps · ':'16-bit PCM · ')+(long?'60':'10')+' min max'
+  $('save').textContent=batch?'Download ZIP':'Download'
 }
-$('format').onchange=options
+$('source').onchange=$('format').onchange=options
 $('export').onclick=()=>{
   $('source').options[1].disabled=!range
   $('source').value=range?'range':'mix'
   options()
   $('settings').showModal()
 }
-let exporting=false
-$('cancel').onclick=()=>$('settings').close()
-$('settings').oncancel=e=>{if(exporting)e.preventDefault()}
+let exporting=null
+function cancelExport() {
+  if(exporting) {
+    exporting.abort()
+    $('note').textContent='Canceling…'
+  } else $('settings').close()
+}
+$('cancel').onclick=cancelExport
+$('settings').oncancel=e=>{e.preventDefault();cancelExport()}
 $('settings').querySelector('form').onsubmit=async event=>{
   event.preventDefault()
   if(exporting) return
-  exporting=true
-  const controls=$('settings').querySelectorAll('button,select')
+  exporting=new AbortController()
+  const controls=$('settings').querySelectorAll('#save,select')
   for(const el of controls) el.disabled=true
   try {
-    const mode=$('source').value, format=$('format').value
-    const t=tracks[active]
-    const list=mode==='track'?[{...t,mute:false,solo:false}]:tracks
-    const [a,b]=mode==='track'?[t.start,t.start+t.length]:mode==='range'?range:[0,duration()]
-    $('note').textContent='Rendering audio…'
-    const mix=await render(list,a,b,volume(),+$('channels').value,+$('rate').value)
-    $('note').textContent='Encoding '+format.toUpperCase()+'…'
-    const bytes=await processBuffer(mix,format,+$('bitrate').value)
+    const mode=$('source').value,format=$('format').value
+    const settings={mode,format,volume:volume(),channels:+$('channels').value,rate:+$('rate').value,bitrate:+$('bitrate').value}
+    const blob=await exportAudio(snapshot().tracks,active,range,settings,exporting.signal,message=>$('note').textContent=message)
+    exporting.signal.throwIfAborted()
     const link=document.createElement('a')
     const name=$('name').value.trim()
-    const base=name && name!=='Untitled project'?name:list.length===1?list[0].name.replace(/\.[^.]+$/,''):'Mix'
-    link.download=base+'-hemora.'+format
-    link.href=URL.createObjectURL(new Blob([bytes],{type:format==='mp3'?'audio/mpeg':'audio/'+format}))
+    const t=mode==='track'?tracks[active]:tracks.length===1?tracks[0]:null
+    const base=name && name!=='Untitled project'?name:t?t.name.replace(/\.[^.]+$/,''):'Mix'
+    link.download=base+'-hemora.'+(mode==='batch'?'zip':format)
+    link.href=URL.createObjectURL(blob)
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
     $('settings').close()
     hint('Exported '+link.download)
   } catch(error) {
-    $('note').textContent='Export failed. '+error.message
+    if(exporting.signal.aborted) {
+      $('settings').close()
+      hint('Export canceled')
+    } else $('note').textContent='Export failed. '+error.message
   } finally {
-    exporting=false
+    exporting=null
     for(const el of controls) el.disabled=false
   }
 }
@@ -855,6 +903,7 @@ let recorder
 const saveCopy=projects(snapshot,load,pause,state=>{
   pause()
   checkpoint()
+  checkBudget(state.tracks)
   tracks=state.tracks
   storedCursor=null
   useTiming(state.timing)
@@ -878,7 +927,9 @@ mic.onclick=async()=>{
   if(loading) return hint('Wait for import to finish.')
   pause()
   const at=cursor
-  let stream,monitor,input
+  const seconds=Math.min(1195,Math.floor((projectLimit-sourceBytes(tracks))/(rate*8))-5)
+  if(seconds<1) return hint('Free project space before recording.')
+  let stream,monitor,input,limit
   mic.disabled=true
   $('projects').disabled=$('import').disabled=$('add').disabled=true
   try {
@@ -891,9 +942,8 @@ mic.onclick=async()=>{
     $('inputMeter').hidden=false
     monitor=setInterval(()=>paintMeter($('inputMeter'),meter),50)
     const chunks=[]
-
     recorder.ondataavailable=e=>chunks.push(e.data)
-    const limit=setTimeout(()=>{if(recorder?.state==='recording') mic.click()},595000)
+    limit=setTimeout(()=>{if(recorder?.state==='recording') mic.click()},seconds*1000)
     recorder.onstop=()=>{
       clearTimeout(limit)
       clearInterval(monitor)
@@ -918,6 +968,7 @@ mic.onclick=async()=>{
     mic.setAttribute('aria-pressed','true')
     hint('Recording microphone · Click the red square to finish')
   } catch(error) {
+    clearTimeout(limit)
     clearInterval(monitor)
     input?.disconnect()
     $('inputMeter').hidden=true
@@ -1164,6 +1215,7 @@ async function applyEffect(action) {
       peaks=result.peaks
     }
     if(!tracks.includes(track) || track.clips[j]!==t) return hint('Track changed. Effect canceled.')
+    checkBudget(tracks.map(row=>row===track?{clips:track.clips.filter((_,k)=>k!==j)}:row),bytesOf(buffer))
     pause()
     checkpoint()
     const delta=buffer.duration-t.length
@@ -1262,6 +1314,7 @@ async function createTrack(kind,seconds,channels=1) {
         }
       }
     }
+    checkBudget(tracks,bytesOf(buffer))
     const peaks=await processBuffer(buffer,'peaks')
     if(original.length!==tracks.length || tracks.some((t,i)=>t!==original[i] ||
       Object.keys(t).some(key=>t[key]!==before[i][key]))) return hint('Timeline changed. Try again.')
@@ -1378,3 +1431,7 @@ menuBar(()=>{
     Help:[click('Keyboard Shortcuts','help')]
   }
 })
+
+if('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(()=>hint('Offline cache unavailable'))
+}

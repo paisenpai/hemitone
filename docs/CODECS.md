@@ -13,7 +13,7 @@ FFprobe checked stream properties and FFmpeg independently decoded downloaded fi
 
 Editing uses 44.1 kHz float samples. Exporting at a higher rate cannot recover lost frequencies. FLAC encodes the rendered 16-bit signal losslessly. Decoding, mixing, clipping and quantization can change the original. No tag or artwork passthrough. AAC, Opus and Vorbis export are unavailable.
 
-Imports accept up to 128 MiB and ten minutes per file, mono or stereo. Exports are capped at ten minutes per render. Decoding occurs before duration checks. Several large files or FLAC jobs may exhaust memory earlier.
+Inputs may contain up to 20 minutes of mono or stereo audio and up to 256 MiB. Unique decoded project sources are capped at 512 MiB. WAV and AIFF render ten seconds at a time for up to 60 minutes. MP3 and FLAC use one render up to ten minutes. The ZIP batch limit is 1 GiB of encoded audio. Browser decoding and temporary allocations can exhaust memory before these limits.
 
 ## Dependencies
 - [Blood and flac](https://github.com/anomalyco/blood/tree/v0.0.29/pkg/flac) MIT, pinned in engine/package.lock. See BLOOD-LICENSE.txt.
