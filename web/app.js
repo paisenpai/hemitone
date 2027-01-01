@@ -1,6 +1,7 @@
 import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
 import {exportAudio} from './export.js'
 import {menuBar} from './menus.js'
+import {recovery} from './recovery.js'
 import {projects} from './projects.js'
 
 const $ = id => document.getElementById(id)
@@ -90,6 +91,7 @@ const hint=message=>{
 }
 const timingDefaults={bpm:120,beats:4,beatUnit:4,division:'8',snap:false}
 let timing={...timingDefaults}
+let drafts,opening=false
 const snapshot=()=>({tracks:tracks.map(t=>({...t})),active,cursor,range,name:$('name').value,master:$('master').value,timing:{...timing}})
 function useTiming(values) {
   timing={...timingDefaults,...values}
@@ -379,6 +381,7 @@ function resizeLane(row,t) {
     t.height=clamp(Math.round(h),158,560)
     row.style.height=t.height+'px'
     grip.setAttribute('aria-valuenow',t.height)
+    if(row.isConnected) drafts.changed()
   }
   if(t.height) resize(t.height)
   grip.onpointerdown=e=>{
@@ -548,6 +551,7 @@ function draw() {
   })
   drawMixer()
   update()
+  if(!opening) drafts?.changed()
 }
 function position(event) {
   return Math.max(0,(event.clientX-$('ticks').getBoundingClientRect().left)/scale)
@@ -911,7 +915,7 @@ draw()
 const mic=$('record')
 mic.hidden=!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 let recorder
-const saveCopy=projects(snapshot,load,pause,state=>{
+function openState(state) {
   pause()
   checkpoint()
   checkBudget(state.tracks)
@@ -926,8 +930,14 @@ const saveCopy=projects(snapshot,load,pause,state=>{
   levels()
   $('zoom').value=0
   $('scroll').scrollLeft=0
-  draw()
+  opening=true
+  try {draw()} finally {opening=false}
   hint(tracks.length?'Project opened':'Ready')
+}
+drafts=recovery(snapshot,openState)
+const saveCopy=projects(snapshot,load,pause,openState,drafts.clean)
+document.addEventListener('input',e=>{
+  if(e.target.matches('#name,#master,.track input,.strip input')) drafts.changed()
 })
 mic.onclick=async()=>{
   if(recorder) {

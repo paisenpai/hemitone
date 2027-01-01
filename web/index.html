@@ -47,6 +47,11 @@
 <button id="fit" data-i="fit" title="Fit project (F)"></button>
 </div>
 </section>
+<section id="recovery" hidden aria-label="Unsaved projects">
+<label>Unsaved work<select id="drafts" aria-label="Recovery copy"></select></label>
+<div><button id="discard">Discard</button><button id="recover" class="primary">Restore</button></div>
+<span id="recoveryError" role="alert"></span>
+</section>
 <main>
 <div id="scroll">
 <div id="surface">
@@ -100,7 +105,7 @@
 <aside>
 <div id="hint" class="ready" role="status">Ready</div>
 </aside>
-<footer><span data-i="shield">Local processing</span><span id="duration">Duration 00:00.000</span><span>44.1 kHz</span><button id="help" data-i="keyboard">Shortcuts</button></footer>
+<footer><span data-i="shield"><output id="autosave">Local processing</output></span><span id="duration">Duration 00:00.000</span><span>44.1 kHz</span><button id="help" data-i="keyboard">Shortcuts</button></footer>
 <dialog id="library" aria-labelledby="libraryTitle">
 <div class="library-head">
 <h2 id="libraryTitle">Projects</h2>

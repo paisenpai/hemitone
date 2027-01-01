@@ -64,13 +64,14 @@ function preview({tracks}) {
   return tracks.length+' track'+(tracks.length===1?'':'s')+' · '+time
 }
 
-export function projects(snapshot,load,pause,restore) {
+export function projects(snapshot,load,pause,restore,clean) {
   const library=$('library'),rail=$('rail'),saved=$('saved'),saveAs=$('saveAs')
   const tabs=[...library.querySelectorAll('.categories button')]
   let db,items=[],entries=[],category=0,index=0,token=0,timer,stars=new Set(),busy=false
   let lastSaved
   // Dirty checks must not keep decoded audio alive after its undo entry expires.
   function remember() {
+    clean()
     lastSaved=snapshot()
     for(const track of lastSaved.tracks) track.clips=new WeakRef(track.clips)
   }
@@ -246,6 +247,7 @@ export function projects(snapshot,load,pause,restore) {
     if(!canReplace()) return
     restore({name:'Untitled project',active:0,master:'100',tracks:[]})
     lastSaved=null
+    clean()
     close()
   }
   $('firstAction').onclick=()=>{

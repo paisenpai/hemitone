@@ -27,7 +27,7 @@ After the editor finishes caching, you can reopen it offline in the same browser
 | Reuse an effect | Select another passage and press **Ctrl+R** to repeat the last settings. |
 | Save an editable copy | Press **Ctrl+S**. Reopen it from **Projects** in the same browser. |
 
-Project copies live in browser storage. Clearing site data can erase them. Export a file to keep a playable copy outside the browser.
+Hemora autosaves edits in this browser. After a crash, reopen the same site and choose **Restore** to resume the last completed autosave. **Ctrl+S** saves a separate named copy. Clearing site data can erase both. Export a file to keep a playable copy outside the browser.
 
 ## Convert
 
@@ -48,6 +48,8 @@ Every format supports mono or stereo at 32, 44.1 or 48 kHz. Tags and cover art a
 ## Development
 
 Hemora uses [Blood](https://github.com/anomalyco/blood) compiled to WebAssembly and the Web Audio API. The compiled engine is included. With Node.js 22 installed, run `npm ci` followed by `npm start` to work on the editor. [MIT licensed](LICENSE).
+
+For static hosting, run `npm ci && npm run build:site` and publish `dist/` over HTTPS. The build includes the MP3 encoder and versions the offline cache.
 
 To rebuild the engine, install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and `wasm-ld`, then run `npm run build`. To run the tests, install Edge and put `ffmpeg` and `ffprobe` on your PATH, then run `npm test`.
 

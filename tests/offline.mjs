@@ -2,6 +2,7 @@ import {chromium,firefox,webkit} from 'playwright-core'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 process.env.PORT='0'
+process.env.SERVE_DIST='1'
 const {server}=await import('../serve.mjs')
 try {
   for(const engine of process.env.CROSS_BROWSER?[chromium,firefox,webkit]:[chromium]) {
