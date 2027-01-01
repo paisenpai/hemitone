@@ -1522,7 +1522,7 @@ menuBar(()=>{
   }
 })
 
-if('serviceWorker' in navigator) {
+if(location.hostname!=='hemitone.invalid' && 'serviceWorker' in navigator) {
   const notice=$('upgrade')
   notice.querySelector('button').onclick=()=>{notice.hidden=true}
   navigator.serviceWorker.register('./sw.js').then(reg=>{

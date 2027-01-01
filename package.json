@@ -8,7 +8,9 @@
     "start": "node serve.mjs",
     "test": "node tests/engine.mjs && node tests/browser.mjs && node tests/library.mjs && node tests/timeline.mjs && node tests/touch.mjs && node tests/recovery.mjs && node tests/export.mjs && npm run build:site && node tests/offline.mjs && node tests/upgrade.mjs && node tests/effects.mjs",
     "test:native": "node tests/native.mjs",
+    "test:windows": "node tests/desktop.mjs",
     "test:long": "node tests/long.mjs",
+    "build:windows": "node desktop/build.mjs",
     "build:site": "node build-site.mjs",
     "build": "cd engine && blood build --target wasm32-unknown-unknown --emit cdylib --opt z -o ../web/engine.wasm"
   },

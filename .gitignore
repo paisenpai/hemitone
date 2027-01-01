@@ -25,3 +25,7 @@ Thumbs.db
 *.markdown
 !/README.md
 /docs/
+
+/desktop/bin/
+/desktop/obj/
+/desktop/*.zip

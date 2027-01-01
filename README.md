@@ -59,6 +59,12 @@ For static hosting, run `npm ci && npm run build:site` and publish `dist/` over 
 
 To rebuild the engine, install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and `wasm-ld`, then run `npm run build`. To run the tests, install Edge and put `ffmpeg` and `ffprobe` on your PATH, then run `npm test`.
 
+### Windows desktop preview
+
+On Windows x64, install the .NET 10 SDK and Microsoft Edge WebView2 Runtime. Run `npm ci` and `npm run build:windows`. Extract `desktop/Hemitone-win-x64.zip` and open `Hemitone.exe`. The ZIP includes the .NET runtime. The preview is unsigned.
+
+The desktop app runs the bundled editor and WebAssembly engine offline. Its project library lives under `%LOCALAPPDATA%\Hemitone\WebView2`, separate from the website. Export audio to move a mix between them. Run `npm run test:windows` to check the ZIP with a temporary profile.
+
 ### Native engine checks
 
 The C test host builds the same audio engine for the current OS and checks effects, filters, peaks, PCM, WAV and FLAC. Install Blood 0.0.29 on your PATH or set `BLOOD` to the compiler's absolute path.
