@@ -18,7 +18,6 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 - Preview in development. Pack the private Node.js CLI with `npm pack ./cli` and install the archive globally. Run `hemitone convert input.wav --to mp3` or `hemitone analyze input.wav --json`.
 - Use local FFprobe and FFmpeg for stream discovery, decoding, resampling and conversion. Reuse the WebAssembly peak detector for streamed analysis.
 - Verify all eight output formats, lossless round trips, levels, invalid files, destination collisions and cleanup with `npm run test:cli`. Check the packed command from outside the checkout.
-- Later release step. Verify the package name and installation on Windows, Linux and macOS before enabling npm publication.
 
 ## Quick batch conversion in the app and CLI
 
@@ -28,13 +27,20 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 - Separate decision for a later milestone: whether to support direct URL downloading. The current workflow hands local files from yt-dlp to Hemitone. No media hosting is required.
 
 ## Offline and native checks
+- [Safari audio checks](https://github.com/paisenpai/hemitone/actions/runs/53179844104) passed. The installed Chrome PWA upgraded and prepared a two-file ZIP offline.
 - Edge passed installability checks. Edge and Firefox reloaded offline, generated audio, metered playback and exported MP3. Windows WebKit loaded the offline shell but lacked Web Audio. Cache cleanup preserved unrelated caches.
 - The Blood 0.0.29 engine and C host [passed on Linux x64, Windows x64 and macOS ARM64](https://github.com/paisenpai/hemitone/actions/runs/53177384426).
 
-## Remaining work
-- Verify physical touch and peak memory on a mobile device. Existing tests use emulated touch and estimate waveform storage.
-- Check spoken output with screen readers and drift over long hardware recordings. Accessibility tree checks, a short real microphone test with monitoring and synthetic timing checks passed.
-- Rebuild desktop previews with Quick Convert after review. The editor passed preview launch tests on Windows, [Linux and macOS](https://github.com/paisenpai/hemitone/actions/runs/53179844161) and [Safari audio checks](https://github.com/paisenpai/hemitone/actions/runs/53179844104). The installed Chrome PWA upgraded and prepared a two-file ZIP offline.
+## Remaining work in priority order
+
+1. Test touch editing and Quick Convert on physical phones. Measure peak memory during import, waveform zoom and batch conversion. Current tests use emulated touch and estimate canvas storage.
+2. Verify spoken screen reader feedback for menus, clip timing, dialogs and conversion errors. Keyboard and accessibility tree tests passed.
+3. Measure long-duration microphone drift with real hardware and headphone monitoring. A short microphone test and synthetic timing checks passed.
+
+## Lowest priority — packaging and release
+
+- Rebuild Windows, Linux and macOS desktop previews with Quick Convert. Earlier previews passed launch tests on Windows, [Linux and macOS](https://github.com/paisenpai/hemitone/actions/runs/53179844161).
+- Verify CLI installation on Windows, Linux and macOS and confirm the package name before publishing to npm.
 
 ## Reproduce the Linux host check
 
