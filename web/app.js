@@ -1,4 +1,4 @@
-import {processBuffer,rate,schedule,render} from './audio.js'
+import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
 import {menuBar} from './menus.js'
 import {projects} from './projects.js'
 
@@ -183,15 +183,44 @@ function update() {
 function pause() {
   if(!playing) return
   cancelAnimationFrame(playing.frame)
-  for(const {src} of playing.sources) src.stop()
+  for(const src of playing.sources) src.stop()
+  playing.output.disconnect()
+  document.querySelectorAll('.meter:not(#inputMeter)').forEach(el=>paintMeter(el,null))
   playing=null
   $('play').innerHTML=icon('play')
   $('play').setAttribute('aria-label','Play (Space)')
   update()
 }
+function paintMeter(el,meter) {
+  if(!el) return
+  let peak=-Infinity
+  for(let ch=0;ch<2;ch++) {
+    let level=0
+    if(meter) {
+      meter.channels[ch].getFloatTimeDomainData(meter.samples)
+      for(const value of meter.samples) level=Math.max(level,Math.abs(value))
+      level=meter.peaks[ch]=Math.max(level,meter.peaks[ch]*.82)
+    }
+    const db=20*Math.log10(level)
+    peak=Math.max(peak,db)
+    el.children[ch].style.clipPath='inset(0 '+clamp(-db*100/60,0,100)+'% 0 0)'
+  }
+  el.classList.toggle('hot',peak>=0)
+  el.setAttribute('aria-valuenow',Math.max(-60,Math.round(peak)))
+  el.title=el.getAttribute('aria-label')+' · '+(peak<-60?'−∞':peak.toFixed(1))+' dBFS'
+}
 function tick() {
   if(!playing) return
-  cursor=playing.from+(ctx.currentTime-playing.when)*playing.speed
+  cursor=playing.from+Math.max(0,ctx.currentTime-playing.when)*playing.speed
+  if(ctx.currentTime>=(playing.nextMeter||0)) {
+    playing.nextMeter=ctx.currentTime+.035
+    paintMeter($('masterMeter'),playing.meter)
+    for(const bus of playing.buses.values()) {
+      const row=$('tracks').children[bus.index]
+      paintMeter(row?.querySelector('.meter'),bus.meter)
+      paintMeter($('strips').children[bus.index]?.querySelector('.meter'),bus.meter)
+    }
+  }
   if(cursor>=playing.to) {
     cursor=playing.to
     pause()
@@ -212,7 +241,7 @@ async function play() {
   const [from,to]=range || [0,duration()]
   if(cursor>=to || cursor<from) cursor=from
   const speed=$('speed').valueAsNumber
-  playing={...schedule(ctx,tracks,cursor,to,volume(),speed),from:cursor,to,speed}
+  playing={...schedule(ctx,tracks,cursor,to,volume(),speed,true),from:cursor,to,speed}
   $('play').innerHTML=icon('pause')
   $('play').setAttribute('aria-label','Pause (Space)')
   tick()
@@ -229,14 +258,20 @@ $('end').onclick=()=>{seek(duration());$('scroll').scrollLeft=cursor*scale-180}
 $('loop').onclick=()=>{$('loop').setAttribute('aria-pressed',String(loop=!loop))}
 function levels() {
   $('level').value=$('master').value+'%'
-  for(const {gain,t} of playing?.sources||[]) gain.gain.value=volume()*t.gain
+  if(playing) {
+    playing.output.gain.value=volume()
+    for(const [t,{gain,pan}] of playing.buses) {
+      gain.gain.value=t.gain
+      pan.pan.value=t.pan||0
+    }
+  }
 }
 $('master').oninput=levels
 $('speed').oninput=()=>{
   $('speedValue').value=$('speed').valueAsNumber.toFixed(2)+'×'
   if(!playing) return
   // Re-cue future clips as well as the currently audible source.
-  cursor=Math.min(playing.to,playing.from+(ctx.currentTime-playing.when)*playing.speed)
+  cursor=Math.min(playing.to,playing.from+Math.max(0,ctx.currentTime-playing.when)*playing.speed)
   pause()
   play()
 }
@@ -246,6 +281,29 @@ $('normal').onclick=()=>{$('speed').value=1;$('speed').oninput()}
 const endOf=c=>c.start+c.length
 const frame=x=>Math.round(x*rate)/rate
 const intersects=(c,[a,b])=>frame(a-c.start)<c.length-.5/rate && frame(b-c.start)>0
+function fitFades(c) {
+  const total=(c.fadeIn||0)+(c.fadeOut||0)
+  if(total<=c.length) return c
+  const factor=c.length/total
+  return {...c,fadeIn:(c.fadeIn||0)*factor,fadeOut:(c.fadeOut||0)*factor}
+}
+function sliceClip(c,a,b) {
+  const part={...c,start:c.start+a,offset:c.offset+a,length:b-a}
+  if(c.fadeIn) {
+    part.fadeIn=clamp(c.fadeIn-a,0,b-a)
+    part.inLevel=fadeLevel(c,a)
+  }
+  if(c.fadeOut) {
+    part.fadeOut=clamp(b-c.length+c.fadeOut,0,b-a)
+    part.outLevel=fadeLevel(c,b)
+  }
+  // Keep a split inside a ramp continuous at the new seam.
+  if(b<c.fadeIn || a>c.length-c.fadeOut) {
+    part.inLevel=fadeLevel(c,a)
+    part.outLevel=fadeLevel(c,b)
+  }
+  return part
+}
 function setClips(track,clips) {
   track.clips=clips
   track.start=clips[0].start
@@ -273,10 +331,93 @@ function waveform(canvas,t,color) {
     const hi=(t.offset+(x+1)*t.length/w)*step
     let peak=0
     for(let j=Math.floor(lo);j<hi && j<t.peaks.length;j++) peak=Math.max(peak,t.peaks[j])
-    const h=Math.min(106,peak*104)
+    const h=Math.min(106,peak*104)*fadeLevel(t,x*t.length/w)
     c.fillStyle=showClipping && peak>=1?'#ffdb48':color
     c.fillRect(x,109-h,1,2*h+2)
   }
+}
+function resizeLane(row,t) {
+  const grip=document.createElement('div')
+  grip.className='grip'
+  grip.title='Resize track'
+  grip.tabIndex=0
+  grip.setAttribute('role','separator')
+  grip.setAttribute('aria-label',grip.title)
+  grip.setAttribute('aria-valuemin',158)
+  grip.setAttribute('aria-valuemax',560)
+  const resize=h=>{
+    t.height=clamp(Math.round(h),158,560)
+    row.style.height=t.height+'px'
+    grip.setAttribute('aria-valuenow',t.height)
+  }
+  if(t.height) resize(t.height)
+  grip.onpointerdown=e=>{
+    if(e.button!==0) return
+    grip.setPointerCapture(e.pointerId)
+    const height=row.offsetHeight
+    checkpoint()
+    grip.onpointermove=ev=>resize(height+ev.clientY-e.clientY)
+    grip.onlostpointercapture=()=>{grip.onpointermove=null}
+  }
+  grip.onkeydown=e=>{
+    if(!['ArrowUp','ArrowDown'].includes(e.key)) return
+    e.preventDefault()
+    checkpoint()
+    resize(row.offsetHeight+(e.key==='ArrowDown'?20:-20))
+  }
+  row.append(grip)
+}
+function drawMixer() {
+  const panel=$('mixer')
+  if(!tracks.length) panel.hidden=true
+  $('strips').replaceChildren()
+  if(panel.hidden) return
+  tracks.forEach((t,i)=>{
+    const strip=document.createElement('div')
+    strip.className='strip'
+    strip.style.setProperty('--tone',t.color)
+    strip.innerHTML='<div class="title"></div>'+meterMarkup('Mixer '+(i+1)+' peak')+
+      '<label>Gain<input type="range" min="0" max="200"><output></output></label>'+
+      '<label>Pan<input type="range" min="-100" max="100"><output></output></label>'+
+      '<div class="mix"><button>Mute</button><button>Solo</button></div>'
+    strip.querySelector('.title').textContent=pad(i+1)+'  '+t.name
+    const side=$('tracks').children[i].querySelector('.side')
+    strip.querySelectorAll('input').forEach((input,k)=>{
+      const key=k?'pan':'gain'
+      input.value=Math.round((t[key]||0)*100)
+      input.onpointerdown=input.onkeydown=()=>checkpoint()
+      const display=()=>input.nextElementSibling.value=k?panLabel(+input.value):input.value+'%'
+      input.oninput=()=>{
+        t[key]=+input.value/100
+        if(!k) {
+          side.querySelector('input').value=input.value
+          side.querySelector('output').value=input.value+'%'
+        } else side.querySelector('small').textContent=trackInfo(t)
+        display()
+        levels()
+      }
+      display()
+    })
+    strip.querySelectorAll('button').forEach((button,k)=>{
+      button.setAttribute('aria-pressed',t[k?'solo':'mute'])
+      button.onclick=()=>side.querySelectorAll('button')[k].click()
+    })
+    $('strips').append(strip)
+  })
+}
+function panLabel(pan) {
+  return pan?(pan<0?'L':'R')+Math.abs(pan):'C'
+}
+function trackInfo(t) {
+  return (t.clips.some(c=>c.buffer.numberOfChannels===2)?'Stereo':'Mono')+' · '+clock(t.length).slice(0,5)+(t.pan?' · '+panLabel(Math.round(t.pan*100)):'')
+}
+function toggleMixer() {
+  $('mixer').hidden=!$('mixer').hidden
+  drawMixer()
+}
+$('closeMixer').onclick=toggleMixer
+function meterMarkup(label) {
+  return '<div class="meter" role="meter" aria-label="'+label+'" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-60"><i></i><i></i></div>'
 }
 function draw() {
   const scroll=$('scroll')
@@ -311,18 +452,20 @@ function draw() {
     row.style.setProperty('--tone',t.color)
     row.innerHTML='<div class="side"><div class="title"></div><div class="mix"><button>Mute</button><button>Solo</button></div><label><input type="range" min="0" max="200" step="1" aria-label="Track gain"><output></output></label><small></small></div><div class="lane"></div>'
     const get=s=>row.querySelector(s)
+    get('.side').insertAdjacentHTML('beforeend',meterMarkup('Track '+(i+1)+' peak'))
     get('.title').textContent=pad(i+1)+'  '+t.name
     get('.title').title=t.name
-    get('small').textContent=(t.clips[0].buffer.numberOfChannels===1?'Mono':'Stereo')+' · '+clock(t.length).slice(0,5)+(t.pan<0?' · L':t.pan>0?' · R':'')
+    get('small').textContent=trackInfo(t)
+    resizeLane(row,t)
     t.clips.forEach((c,j)=>{
       const clip=document.createElement('div')
       clip.className='clip'
       clip.dataset.index=j
-      clip.innerHTML='<div class="handle" tabindex="0" data-tool="move"></div><canvas></canvas><span class="edge" data-tool="left" tabindex="0"></span><span class="edge" data-tool="right" tabindex="0"></span>'
-      clip.querySelector('.handle').textContent='⠿  '+t.name
+      clip.innerHTML='<div class="handle" tabindex="0" data-tool="move"></div><canvas></canvas><span class="edge" data-tool="left" tabindex="0"></span><span class="edge" data-tool="right" tabindex="0"></span><span class="fade" data-tool="fadeIn" tabindex="0"></span><span class="fade" data-tool="fadeOut" tabindex="0"></span>'
+      clip.querySelector('.handle').textContent='⠿  '+(c.name||t.name)
       for(const control of clip.querySelectorAll('[data-tool]')) {
         const tool=control.dataset.tool
-        const label=tool==='move'?'Move clip':'Trim '+tool+' edge'
+        const label=({move:'Move clip',fadeIn:'Fade in',fadeOut:'Fade out'})[tool]||'Trim '+tool+' edge'
         control.title=label+' · Drag or use arrow keys'
         control.setAttribute('aria-label',label+' '+(j+1)+' · '+t.name)
         control.onkeydown=e=>nudge(e,i,j,tool)
@@ -350,6 +493,11 @@ function draw() {
     slider.onkeydown=()=>checkpoint()
     slider.oninput=()=>{
       t.gain=slider.value/100
+      const strip=$('strips').children[i]
+      if(strip) {
+        strip.querySelector('input').value=slider.value
+        strip.querySelector('output').value=slider.value+'%'
+      }
       get('output').textContent=slider.value+'%'
       levels()
       update()
@@ -357,14 +505,23 @@ function draw() {
     get('.lane').onpointerdown=e=>gesture(e,i)
     $('tracks').append(row)
   })
+  drawMixer()
   update()
 }
 function position(event) {
   return Math.max(0,(event.clientX-$('ticks').getBoundingClientRect().left)/scale)
 }
+function anchor(c,tool) {
+  if(tool==='fadeIn') return c.start+(c.fadeIn||0)
+  if(tool==='fadeOut') return endOf(c)-(c.fadeOut||0)
+  return tool==='right'?endOf(c):c.start
+}
 function paintClip(el,c,color) {
   el.style.left=c.start*scale+'px'
   el.style.width=Math.max(3,c.length*scale)+'px'
+  el.style.setProperty('--fade-in',100*(c.fadeIn||0)/c.length+'%')
+  el.style.setProperty('--fade-out',100*(c.fadeOut||0)/c.length+'%')
+  for(const tool of ['fadeIn','fadeOut']) el.querySelector('[data-tool='+tool+']').title=(tool==='fadeIn'?'Fade in':'Fade out')+' · '+formatTime(c[tool]||0)
   waveform(el.querySelector('canvas'),c,color)
 }
 function adjust(track,j,original,tool,target) {
@@ -373,7 +530,12 @@ function adjust(track,j,original,tool,target) {
   const hi=clips[j+1]?.start??Infinity
   const c={...original}
   // Bound the edit by adjacent clips and the original source, keeping one sample.
-  if(tool==='left') {
+  if(tool==='fadeIn' || tool==='fadeOut') {
+    const entering=tool==='fadeIn'
+    c[tool]=clamp(frame(entering?target-c.start:endOf(c)-target),0,c.length-(c[entering?'fadeOut':'fadeIn']||0))
+    delete c.inLevel
+    delete c.outLevel
+  } else if(tool==='left') {
     const delta=clamp(Math.round((target-c.start)*rate),
       Math.max(-Math.round(c.offset*rate),Math.ceil((lo-c.start)*rate-1e-6)),Math.round(c.length*rate)-1)/rate
     c.start+=delta
@@ -383,18 +545,89 @@ function adjust(track,j,original,tool,target) {
     c.length=clamp(Math.round((target-c.start)*rate),1,
       Math.min(c.buffer.length-Math.round(c.offset*rate),Math.floor((hi-c.start)*rate+1e-6)))/rate
   } else c.start=clamp(target,lo,Math.max(lo,Math.min(Math.max(3600,c.start),hi-c.length)))
-  clips[j]=c
+  clips[j]=fitFades(c)
   setClips(track,clips)
-  cursor=tool==='right'?endOf(c):c.start
-  return c
+  cursor=anchor(clips[j],tool)
+  return clips[j]
+}
+// Preview a free interval without mutating either track or its undo history.
+function placement(source,j,destination,time) {
+  const clip=source.clips[j]
+  const others=source===destination?source.clips.filter(c=>c!==clip):destination.clips
+  let left=0,start=null
+  for(let k=0;k<=others.length;k++) {
+    const right=k===others.length?Math.max(3600,clip.start):others[k].start-clip.length
+    if(right>=left-1e-8) {
+      const candidate=clamp(time,left,Math.max(left,right))
+      if(start===null || Math.abs(candidate-time)<Math.abs(start-time)) start=candidate
+    }
+    if(others[k]) left=endOf(others[k])
+  }
+  if(start===null) return null
+  return {source,clip,destination,start}
+}
+// An outgoing tail and incoming head must overlap, with neither fully contained.
+function crossfadePair(track) {
+  if(!track) return
+  const c=track.clips[track.selected]
+  const adjacent=[tracks[tracks.indexOf(track)-1],tracks[tracks.indexOf(track)+1]]
+  for(const other of adjacent) {
+    if(!other) continue
+    for(const d of other.clips) {
+      const [a,b]=c.start<d.start?[c,d]:[d,c]
+      const overlap=endOf(a)-b.start
+      if(overlap>1/rate && overlap<Math.min(a.length,b.length)-1/rate)
+        return [[track,c,c===a?'fadeOut':'fadeIn',overlap],[other,d,d===a?'fadeOut':'fadeIn',overlap]]
+    }
+  }
+}
+function crossfade(pair) {
+  for(const [track,clip,key,overlap] of pair) {
+    const opposite=key==='fadeIn'?'fadeOut':'fadeIn'
+    const next={...clip,[key]:overlap,[opposite]:Math.min(clip[opposite]||0,clip.length-overlap)}
+    delete next.inLevel
+    delete next.outLevel
+    setClips(track,track.clips.map(c=>c===clip?next:c))
+  }
+}
+let autoFade=false
+function place(move) {
+  if(!move) return
+  const {source,clip,destination,start}=move
+  if(!tracks.includes(destination) || !source.clips.includes(clip)) return
+  if(source===destination && start===clip.start) return
+  checkpoint()
+  const rest=source.clips.filter(c=>c!==clip)
+  if(rest.length) setClips(source,rest)
+  else if(source!==destination) tracks.splice(tracks.indexOf(source),1)
+  const moved={...clip,start,name:clip.name||source.name}
+  const clips=[...(source===destination?rest:destination.clips),moved].sort((a,b)=>a.start-b.start)
+  setClips(destination,clips)
+  destination.selected=clips.indexOf(moved)
+  const pair=autoFade && crossfadePair(destination)
+  if(pair) crossfade(pair)
+  active=tracks.indexOf(destination)
+  range=null
+  cursor=start
+  hint('Ready')
 }
 function nudge(e,i,j,tool) {
+  if(tool==='move' && ['ArrowUp','ArrowDown'].includes(e.key)) {
+    e.preventDefault()
+    const dest=tracks[i+(e.key==='ArrowUp'?-1:1)]
+    if(!dest) return
+    pause()
+    place(placement(tracks[i],j,dest,tracks[i].clips[j].start))
+    draw()
+    document.querySelector('.track.active .selected .handle').focus()
+    return
+  }
   if(!['ArrowLeft','ArrowRight'].includes(e.key)) return
   e.preventDefault()
   e.stopPropagation()
   pause()
   checkpoint()
-  const t=tracks[i],c=t.clips[j],x=tool==='right'?endOf(c):c.start
+  const t=tracks[i],c=t.clips[j],x=anchor(c,tool)
   const direction=e.key==='ArrowRight'?1:-1
   const next=timing.snap?(direction===1?Math.floor(x/interval()+1e-8)+1:Math.ceil(x/interval()-1e-8)-1)*interval():x+direction*.1
   active=i
@@ -413,7 +646,7 @@ function gesture(event,i) {
   const x=position(event)
   const j=clip?Number(clip.dataset.index):t.clips.findIndex(c=>x>=c.start && x<endOf(c))
   const original=t.clips[j]
-  let changed=false
+  let changed=false,move=null
   active=i
   if(j>=0) t.selected=j
   range=null
@@ -421,13 +654,25 @@ function gesture(event,i) {
   update()
   el.onpointermove=e=>{
     const at=position(e)
-    if(!changed && Math.abs(at-x)*scale<3) return
-    if(tool) {
+    if(!changed && Math.abs(at-x)*scale<3 && (tool!=='move' || Math.abs(e.clientY-event.clientY)<3)) return
+    if(tool==='move') {
+      const rows=Array.from($('tracks').children)
+      const index=rows.findIndex(row=>{
+        const box=row.getBoundingClientRect()
+        return e.clientY>=box.top && e.clientY<box.bottom
+      })
+      const target=tracks[index]
+      move=target?placement(t,j,target,snapTime(original.start+at-x)):null
+      rows.forEach((row,k)=>row.classList.toggle('receiving',!!move && k===index && k!==i))
+      clip.classList.add('dragging')
+      clip.style.transform='translateY('+(move?rows[index].offsetTop-rows[i].offsetTop:0)+'px)'
+      clip.style.left=(move?.start??original.start)*scale+'px'
+      if(move) cursor=move.start
+    } else if(tool) {
       if(!changed) checkpoint()
-      const origin=tool==='right'?endOf(original):original.start
+      const origin=anchor(original,tool)
       const c=adjust(t,j,original,tool,snapTime(origin+at-x))
-      if(tool==='move') clip.style.left=c.start*scale+'px'
-      else paintClip(clip,c,t.color)
+      paintClip(clip,c,t.color)
     } else {
       const a=Math.min(snapTime(x),duration()),b=Math.min(snapTime(at),duration())
       cursor=Math.min(a,b)
@@ -436,7 +681,12 @@ function gesture(event,i) {
     changed=true
     update()
   }
+  el.onpointerup=()=>{
+    if(move) place(move)
+  }
   el.onlostpointercapture=()=>{
+    el.onpointerup=null
+    if(tool==='move' && changed) {cursor=Math.min(cursor,duration());hint('Ready')}
     el.onpointermove=null
     if(tool && changed) draw()
   }
@@ -459,7 +709,7 @@ function edit(action) {
   } else {
     const split=splitIndex(t)
     const clips=t.clips.flatMap((c,j)=>{
-      const part=(a,b)=>({...c,start:c.start+a,offset:c.offset+a,length:b-a})
+      const part=(a,b)=>sliceClip(c,a,b)
       if(action==='split') {
         if(j!==split) return [c]
         const cut=frame(cursor-c.start)
@@ -628,17 +878,27 @@ mic.onclick=async()=>{
   if(loading) return hint('Wait for import to finish.')
   pause()
   const at=cursor
-  let stream
+  let stream,monitor,input
   mic.disabled=true
   $('projects').disabled=$('import').disabled=$('add').disabled=true
   try {
     stream=await navigator.mediaDevices.getUserMedia({audio:true})
-    const chunks=[]
+    ctx ??= new AudioContext()
+    await ctx.resume()
     recorder=new MediaRecorder(stream)
+    input=ctx.createMediaStreamSource(stream)
+    const meter=tap(ctx,input)
+    $('inputMeter').hidden=false
+    monitor=setInterval(()=>paintMeter($('inputMeter'),meter),50)
+    const chunks=[]
+
     recorder.ondataavailable=e=>chunks.push(e.data)
     const limit=setTimeout(()=>{if(recorder?.state==='recording') mic.click()},595000)
     recorder.onstop=()=>{
       clearTimeout(limit)
+      clearInterval(monitor)
+      input.disconnect()
+      $('inputMeter').hidden=true
       stream.getTracks().forEach(track=>track.stop())
       const file=new File(chunks,'Recording '+(serial+1),{type:recorder.mimeType})
       recorder=null
@@ -658,6 +918,9 @@ mic.onclick=async()=>{
     mic.setAttribute('aria-pressed','true')
     hint('Recording microphone · Click the red square to finish')
   } catch(error) {
+    clearInterval(monitor)
+    input?.disconnect()
+    $('inputMeter').hidden=true
     stream?.getTracks().forEach(track=>track.stop())
     $('projects').disabled=$('import').disabled=$('add').disabled=false
     recorder=null
@@ -905,7 +1168,7 @@ async function applyEffect(action) {
     checkpoint()
     const delta=buffer.duration-t.length
     const clips=track.clips.slice()
-    clips[j]={...t,buffer,peaks,offset:0,length:buffer.duration}
+    clips[j]=fitFades({...t,buffer,peaks,offset:0,length:buffer.duration})
     if(mode===20 && delta) {
       for(let k=j+1;k<clips.length;k++) clips[k]={...clips[k],start:clips[k].start+delta}
     }
@@ -1013,6 +1276,7 @@ async function createTrack(kind,seconds,channels=1) {
 
 menuBar(()=>{
   const track=tracks[active]
+  const pair=crossfadePair(track)
   const unavailable=!track || applying
   const busy=loading || applying || creating || !!recorder
   const click=(label,id,key)=>[label,()=>$(id).click(),key,$(id).disabled || $(id).hidden]
@@ -1030,7 +1294,7 @@ menuBar(()=>{
     cursor=position
     range=null
   })
-  const size=(label,height)=>[label,()=>$('tracks').style.setProperty('--track-height',height+'px')]
+  const size=(label,height)=>[label,()=>changeTracks(()=>tracks.forEach(t=>{t.height=height}))]
   const selectAll=['All',()=>selectTime(0,duration()),'Ctrl+A',!track]
   const skip=[
     click('Project Start','start','Home'),click('Project End','end','End'),
@@ -1066,6 +1330,7 @@ menuBar(()=>{
       ['Recall Cursor Position',()=>jump(storedCursor),null,!track || storedCursor===null || storedCursor>duration()]
     ],
     View:[
+      [$('mixer').hidden?'Mixer':'Hide Mixer',toggleMixer,null,!track],
       group('Zoom',[click('Zoom In','in','+'),click('Zoom Out','out','−'),click('Fit Project','fit','F')]),
       group('Track Size',[size('Normal',158),size('Large',220),size('Extra Large',300)]),
       group('Skip to',skip),null,
@@ -1084,6 +1349,8 @@ menuBar(()=>{
       },null,!range]])
     ],
     Tracks:[
+      change('Crossfade Overlap',()=>crossfade(pair),!pair),
+      [autoFade?'Disable Auto Crossfade':'Enable Auto Crossfade',()=>{autoFade=!autoFade}],null,
       group('Add New',[click('Import Audio…','import'),generator('Mono Silence…','Silence'),generator('Stereo Silence…','Silence',2)]),
       group('Mix',[
         ['Mix to New Stereo Track',()=>createTrack('Mixdown',0,2),null,!canMix],

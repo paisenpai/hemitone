@@ -12,6 +12,7 @@
 <button id="projects" title="Projects and saved files" data-i="folder"><span>Projects</span></button>
 <label class="project"><input id="name" aria-label="Project name" value="Untitled project" maxlength="80"><i data-i="edit"></i></label>
 <div class="space"></div>
+<div id="inputMeter" class="meter" role="meter" aria-label="Mic peak" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-60" hidden><i></i><i></i></div>
 <button id="record" data-i="record" title="Record microphone" aria-label="Record microphone" hidden><span>Record</span></button>
 <button id="import" data-i="import">Import</button>
 <button id="export" data-i="export" class="primary" disabled>Export</button>
@@ -47,7 +48,7 @@
 <main>
 <div id="scroll">
 <div id="surface">
-<div class="row ruler"><div class="side">Tracks <b id="count">0</b></div><div id="ticks"></div></div>
+<div class="row ruler"><div class="side">Tracks <b id="count">0</b><div id="masterMeter" class="meter" role="meter" aria-label="Master peak" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-60"><i></i><i></i></div></div><div id="ticks"></div></div>
 <div id="tracks"></div>
 <div id="overlay"><div id="selection"></div><div id="cursor"></div></div>
 </div>
@@ -64,11 +65,12 @@
 </div>
 </div>
 </main>
+<section id="mixer" aria-label="Mixer" hidden><div id="strips"></div><button id="closeMixer" title="Close mixer" data-i="close"></button></section>
 <section id="timing" aria-label="Timeline controls">
 <div id="gridOptions">
 <label>Tempo<input type="number" id="bpm" min="20" max="400" step="1" value="120" title="Quarter notes per minute"></label>
 <div class="timing-field">Time signature
-<div class="meter">
+<div class="signature">
 <input type="number" id="beats" aria-label="Beats per bar" min="1" max="32" value="4">
 <span>/</span>
 <select id="beatUnit" aria-label="Beat unit"><option>1</option><option>2</option><option selected>4</option><option>8</option><option>16</option><option>32</option></select>
