@@ -2,9 +2,56 @@
 
 # [Hemitone](https://hemitone.pages.dev)
 
-Record, edit and mix audio in your browser. Your files stay on your device.
+Record, edit and mix audio in your browser, or [convert and analyze files from the terminal](#command-line). Your files stay on your device.
 
 Drop two recordings onto the timeline, line them up and export one mix. Or open a single file, select a few seconds and save just that part as WAV, FLAC, MP3 or AIFF.
+
+## Command line
+
+Install Node.js 22 or newer and put both `ffmpeg` and `ffprobe` on your PATH. The CLI preview is available from this checkout. From the repository root, build the package and install it globally.
+
+```sh
+npm pack ./cli
+npm install -g ./hemitone-0.1.0.tgz
+hemitone --help
+hemitone convert input.wav --to mp3
+hemitone analyze input.wav
+```
+
+Already have the archive? Start with the second command in its directory. To try the CLI without installing it, run `node cli/hemitone.mjs analyze input.wav` from the repository. Registry publication is a later release step. Use `npm uninstall -g hemitone` to remove the global command.
+
+Conversion writes `input.mp3` beside `input.wav` and prints its absolute path. Use `-o` or `--output` for another destination. Relative paths start at the current working directory. Quote paths containing spaces. The destination directory must exist and the extension must match `--to`.
+
+```sh
+hemitone convert "Field take.wav" --to mp3 --bitrate 192k --sample-rate 44100 --channels 2 -o "Listening copy.mp3"
+hemitone convert interview.m4a --to wav --channels 1 --sample-rate 16000
+hemitone convert mix.wav --to flac --output archive.flac
+```
+
+| Output | Encoding | Sample rates in Hz |
+| --- | --- | --- |
+| `wav`, `aiff`, `flac` | 16-bit PCM or lossless FLAC | 8000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 192000 |
+| `mp3`, `m4a`, `aac`, `ogg` | MP3, AAC in M4A, raw AAC, Vorbis | 32000, 44100, 48000 |
+| `opus` | Opus | 48000 |
+
+The CLI keeps mono or stereo and downmixes extra channels to stereo. It keeps supported input rates and otherwise uses 48000 Hz. For lossy outputs, `--bitrate` requests a target in kbps. Try `128k` or `192k`. The encoder chooses its default when omitted. Available codecs depend on your local FFmpeg build.
+
+FFprobe identifies the first audio stream. FFmpeg reads local WAV, AIFF, FLAC, MP3, Ogg, Opus, AAC, M4A, MP4, WebM, Matroska and ASF files, decodes the audio, and handles resampling and encoding. For analysis, Node streams decoded samples through Hemitone's bundled WebAssembly peak detector and calculates duration, RMS and full-scale sample count across all channels. No audio is uploaded or added to the editor library.
+
+### Scripts and coding agents
+
+Pass `--json` for a single JSON object on stdout. For example, in a POSIX shell with `jq`, check for full-scale samples before converting.
+
+```sh
+set -eu
+report=$(hemitone analyze "$1" --json)
+printf '%s\n' "$report" | jq -e '.clippedSamples == 0' >/dev/null
+hemitone convert "$1" --to mp3 --bitrate 192k --output "$2" --json
+```
+
+An agent can run `hemitone analyze "take.wav" --json`, inspect `durationSeconds`, `sampleRate`, `channels`, `peakDbfs`, `rmsDbfs` and `clippedSamples`, then convert to a fresh path and read `output` from the result. Silence yields `null` for both dBFS values. A full-scale sample has an absolute value of at least 1.
+
+Exit code **0** means success. **2** means invalid arguments. **1** means a file, tool or codec error. Read stderr on failure. If a destination exists, choose a new name. Hemitone uses a hard link to publish the finished file without overwriting anything. Use a writable local filesystem that supports hard links. Run `npm run test:cli` for the command-line tests.
 
 ## First mix
 

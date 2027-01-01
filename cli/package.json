@@ -1,0 +1,11 @@
+{
+  "name": "hemitone",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Convert and analyze local audio from the terminal",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "bin": { "hemitone": "hemitone.mjs" },
+  "files": ["hemitone.mjs", "audio.mjs", "runtime/engine.wasm", "runtime/BLOOD-LICENSE.txt", "runtime/LICENSE"],
+  "scripts": { "prepack": "node prepare.mjs" }
+}

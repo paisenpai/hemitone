@@ -29,3 +29,5 @@ Thumbs.db
 /desktop/bin/
 /desktop/obj/
 /desktop/*.zip
+/cli/runtime/
+/hemitone-*.tgz
