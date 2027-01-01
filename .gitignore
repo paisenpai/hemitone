@@ -19,5 +19,8 @@ Thumbs.db
 .idea/
 
 # Keep the root focused on the public README.
-/*.md
+*.[mM][dD]
+*.[mM][dD][xX]
+*.markdown
 !/README.md
+/docs/
