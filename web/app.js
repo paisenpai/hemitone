@@ -11,7 +11,6 @@ const icons = {
   audio:'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
   folder:'M3 19V5h6l2 3h10v11zM3 11h18',
   record:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10a7 7 0 0 0 14 0M12 17v5M8 22h8',
-  fx:'M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11M9 4v4h4V4ZM14 10v4h4v-4ZM6 16v4h4v-4Z',
   import:'M12 3v13m-6-6 6 6 6-6M3 16v5h18v-5',
   export:'M12 16V3M6 9l6-6 6 6M3 15v6h18v-6',
   plus:'M5 12h14M12 5v14',edit:'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',
@@ -117,10 +116,13 @@ function readTime(text) {
   if(parts.slice(1).some(s=>Number(s)>=60)) return NaN
   return parts.reduce((time,s)=>time*60+Number(s),0)
 }
+// Edits, storage and renders use source seconds. Only the preview clock changes.
+const playbackRate=()=>$('speed').valueAsNumber
+const previewTime=seconds=>seconds/playbackRate()
 function syncSelection() {
   const [start,end]=range||[cursor,cursor]
-  $('fromTime').value=formatTime(start)
-  $('toTime').value=formatTime(end)
+  $('fromTime').value=formatTime(previewTime(start))
+  $('toTime').value=formatTime(previewTime(end))
 }
 for(const field of [$('fromTime'),$('toTime')]) {
   field.onfocus=()=>{pause();field.select()}
@@ -137,7 +139,7 @@ for(const field of [$('fromTime'),$('toTime')]) {
       hint('Enter seconds or hh:mm:ss.sss')
       return syncSelection()
     }
-    const time=clamp(value,0,duration())
+    const time=clamp(value*playbackRate(),0,duration())
     hint('Ready')
     const [start,end]=range||[cursor,cursor]
     if(field.id==='fromTime') selectTime(time,Math.max(time,end))
@@ -180,7 +182,7 @@ $('redo').onclick=()=>restore(future,past)
 
 function paintCursor() {
   $('cursor').style.left=cursor*scale+'px'
-  $('time').value=formatTime(cursor)
+  $('time').value=formatTime(previewTime(cursor))
   const t=tracks[active]
   $('split').disabled=!t || splitIndex(t)<0
 }
@@ -196,10 +198,9 @@ function update() {
   $('undo').disabled=!past.length
   $('redo').disabled=!future.length
   for(const id of ['copy','remove','play','stop','end','start','export','fit']) $(id).disabled=!tracks.length
-  $('effects').disabled=applying || !tracks.length
   $('empty').hidden=!!tracks.length
   $('count').textContent=tracks.length
-  $('duration').textContent='Duration '+clock(duration())
+  $('duration').textContent='Duration '+clock(previewTime(duration()))
   document.querySelectorAll('.track').forEach((row,i)=>{
     row.classList.toggle('active',active===i)
     row.querySelectorAll('.clip').forEach((el,j)=>el.classList.toggle('selected',j===tracks[i].selected))
@@ -267,7 +268,7 @@ async function play() {
   if(playing || !tracks.length) return
   const [from,to]=range || [0,duration()]
   if(cursor>=to || cursor<from) cursor=from
-  const speed=$('speed').valueAsNumber
+  const speed=playbackRate()
   playing={...schedule(ctx,tracks,cursor,to,volume(),speed,true),from:cursor,to,speed}
   $('play').innerHTML=icon('pause')
   $('play').setAttribute('aria-label','Pause (Space)')
@@ -295,8 +296,10 @@ function levels() {
 }
 $('master').oninput=levels
 $('speed').oninput=()=>{
-  $('speedValue').value=$('speed').valueAsNumber.toFixed(2)+'×'
-  if(!playing) return
+  $('speedValue').value=playbackRate().toFixed(2)+'×'
+  drawRuler($('surface').clientWidth-side)
+  tracks.forEach((t,i)=>showTrackInfo($('tracks').children[i].querySelector('small'),t))
+  if(!playing) return update()
   // Re-cue future clips as well as the currently audible source.
   cursor=Math.min(playing.to,playing.from+Math.max(0,ctx.currentTime-playing.when)*playing.speed)
   pause()
@@ -419,7 +422,7 @@ function drawMixer() {
         if(!k) {
           side.querySelector('input').value=input.value
           side.querySelector('output').value=input.value+'%'
-        } else side.querySelector('small').textContent=trackInfo(t)
+        } else showTrackInfo(side.querySelector('small'),t)
         display()
         levels()
       }
@@ -435,8 +438,12 @@ function drawMixer() {
 function panLabel(pan) {
   return pan?(pan<0?'L':'R')+Math.abs(pan):'C'
 }
-function trackInfo(t) {
-  return (t.clips.some(c=>c.buffer.numberOfChannels===2)?'Stereo':'Mono')+' · '+clock(t.length).slice(0,5)+(t.pan?' · '+panLabel(Math.round(t.pan*100)):'')
+function showTrackInfo(el,t) {
+  const channels=t.clips.some(c=>c.buffer.numberOfChannels===2)?'Stereo':'Mono'
+  const end='End '+clock(previewTime(endOf(t))).replace(/\.000$/,'')
+  const pan=t.pan?' · '+panLabel(Math.round(t.pan*100)):''
+  el.title=channels+' · '+end+pan
+  el.textContent=side<150?end:el.title
 }
 function toggleMixer() {
   $('mixer').hidden=!$('mixer').hidden
@@ -445,6 +452,28 @@ function toggleMixer() {
 $('closeMixer').onclick=toggleMixer
 function meterMarkup(label) {
   return '<div class="meter" role="meter" aria-label="'+label+'" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-60"><i></i><i></i></div>'
+}
+function drawRuler(span) {
+  const pixelsPerSecond=scale*playbackRate()
+  const unit=[.1,.2,.5,1,2,5,10,15,30,60,120,300,600,1200,3600,7200,14400].find(x=>x*pixelsPerSecond>=76) || 14400
+  $('surface').style.setProperty('--grid',unit*pixelsPerSecond+'px')
+  const surface=$('surface')
+  surface.classList.toggle('snapping',timing.snap)
+  if(timing.snap) {
+    // Thin out dense lines when zoomed out without changing edit precision.
+    const spacing=(seconds,min)=>seconds*scale*2**Math.max(0,Math.ceil(Math.log2(min/(seconds*scale))))+'px'
+    surface.style.setProperty('--division',spacing(interval(),6))
+    surface.style.setProperty('--bar',spacing(barSeconds(),24))
+  }
+  const ticks=$('ticks')
+  ticks.replaceChildren()
+  for(let j=0;j*unit*pixelsPerSecond/5<span;j++) {
+    const tick=document.createElement('span')
+    tick.style.left=j*unit*pixelsPerSecond/5+'px'
+    if(j%5) tick.className='minor'
+    else tick.textContent=clock(j*unit/5).replace(unit<1?/00$/:/\.000$/,'')
+    ticks.append(tick)
+  }
 }
 let timelineWidth=0
 function draw() {
@@ -456,25 +485,7 @@ function draw() {
   scale=Math.min(1200,width/Math.max(duration()*1.08,tracks.length?1:30)*2**Number($('zoom').value))
   const span=Math.max(width,Math.ceil(duration()*scale+width*.12))
   $('surface').style.width=span+side+'px'
-  const unit=[.1,.2,.5,1,2,5,10,15,30,60,120,300,600,1200,3600].find(x=>x*scale>=76) || 3600
-  $('surface').style.setProperty('--grid',unit*scale+'px')
-  const surface=$('surface')
-  surface.classList.toggle('snapping',timing.snap)
-  if(timing.snap) {
-    // Thin out dense lines when zoomed out without changing edit precision.
-    const spacing=(seconds,min)=>seconds*scale*2**Math.max(0,Math.ceil(Math.log2(min/(seconds*scale))))+'px'
-    surface.style.setProperty('--division',spacing(interval(),6))
-    surface.style.setProperty('--bar',spacing(barSeconds(),24))
-  }
-  const ticks=$('ticks')
-  ticks.replaceChildren()
-  for(let j=0;j*unit*scale/5<span;j++) {
-    const tick=document.createElement('span')
-    tick.style.left=j*unit*scale/5+'px'
-    if(j%5) tick.className='minor'
-    else tick.textContent=clock(j*unit/5).slice(0,unit<1?7:5)
-    ticks.append(tick)
-  }
+  drawRuler(span)
   $('tracks').replaceChildren()
   tracks.forEach((t,i)=>{
     const row=document.createElement('div')
@@ -485,7 +496,7 @@ function draw() {
     get('.side').insertAdjacentHTML('beforeend',meterMarkup('Track '+(i+1)+' peak'))
     get('.title').textContent=pad(i+1)+'  '+t.name
     get('.title').title=t.name
-    get('small').textContent=trackInfo(t)
+    showTrackInfo(get('small'),t)
     resizeLane(row,t)
     t.clips.forEach((c,j)=>{
       const clip=document.createElement('div')
@@ -1195,7 +1206,7 @@ async function applyEffect(action) {
   const from=Math.max(0,Math.round(((range?.[0]??t.start)-t.start)*rate))
   const to=Math.min(length,Math.round(((range?.[1]??(t.start+t.length))-t.start)*rate))
   if(to-from<2) return hint('Select audio on the active track.')
-  applying=$('effects').disabled=true
+  applying=true
   hint(mode==='analyze'?'Analyzing…':'Applying '+name+'…')
   try {
     let buffer=new AudioBuffer({numberOfChannels:t.buffer.numberOfChannels,length,sampleRate:rate})
@@ -1235,7 +1246,6 @@ async function applyEffect(action) {
   } catch(error) {hint(error.message)}
   finally {
     applying=false
-    $('effects').disabled=!tracks.length
   }
 }
 function repeatEffect() {
@@ -1379,7 +1389,7 @@ menuBar(()=>{
         ['Cursor to End',()=>selectTime(cursor,duration()),null,cursor>=duration()],
         ['Stored Cursor to Cursor',()=>selectTime(Math.min(cursor,storedCursor),Math.max(cursor,storedCursor)),null,!track || storedCursor===null || storedCursor>duration() || storedCursor===cursor]
       ]),null,
-      ['Store Cursor Position',()=>{storedCursor=cursor;hint('Stored '+clock(cursor))},null,!track],
+      ['Store Cursor Position',()=>{storedCursor=cursor;hint('Stored '+clock(previewTime(cursor)))},null,!track],
       ['Recall Cursor Position',()=>jump(storedCursor),null,!track || storedCursor===null || storedCursor>duration()]
     ],
     View:[

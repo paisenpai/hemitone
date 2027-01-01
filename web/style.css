@@ -14,7 +14,7 @@ header,.tools,aside,footer{background:#1c1c21;padding:0 22px;border-bottom:1px s
 header{height:72px}
 strong{letter-spacing:2.5px;font-size:18px;padding-right:26px;margin-right:10px;border-right:1px solid #404048}
 svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
-strong svg{color:var(--red);width:34px;height:34px;stroke-width:4}
+strong svg{color:var(--red);width:34px;height:34px;stroke-width:3.8}
 .project{color:#9999a5;gap:4px;min-width:0}
 .project input{background:none;border:none;color:#e2e1e7;font:500 15px system-ui;min-width:0;width:16ch;field-sizing:content;max-width:30vw}
 .project svg{width:15px}
@@ -143,13 +143,6 @@ header button{padding:0 8px}
 strong{font-size:0}
 .group button{width:28px}
 }
-.group #effects{width:auto;gap:6px;padding:0 8px}
-#effects::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);flex:none}
-#effects[aria-expanded=true]{background:#ffffff20;color:white}
-.edits #effects span{background:none;height:auto;width:auto;margin:0}
-@media(max-width:1080px){
-.edits #effects span{display:none}
-}
 @media(max-width:390px){
 header button{padding:0 8px;gap:4px}
 header #import svg,header #export svg{display:none}
@@ -273,14 +266,13 @@ option{background:#271e23}
   .group #play{height:36px;width:36px}
   .edits,.zoom{gap:0}
   .group button{width:clamp(28px,8.6vw,33px)}
-  .group #effects{width:34px;padding:0;gap:4px}
   aside{height:auto;margin:6px 7px 0;border-radius:17px;gap:5px}
   .drop-glass{padding:26px 10px;border-radius:30px}
 
   #empty small{letter-spacing:.8px}
 }
 @media(max-width:350px){
-  .group button,.group #effects{width:26px}
+  .group button{width:26px}
   .group{padding-inline:2px}
 }
 @media(max-height:710px){

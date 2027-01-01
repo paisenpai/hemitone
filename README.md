@@ -1,25 +1,16 @@
-# hemora
+<img src="web/icon-192.png" width="64" alt="">
+
+# Hemora
 
 Record, edit and mix audio in your browser. Your files stay on your device.
 
 Drop two recordings onto the timeline, line them up and export one mix. Or open a single file, select a few seconds and save just that part as WAV, FLAC, MP3 or AIFF.
 
-Hemora uses [Blood](https://github.com/anomalyco/blood) compiled to WebAssembly for audio processing and Web Audio for playback and mixing. [MIT licensed](LICENSE).
+## First mix
 
-## Run locally
+To try Hemora without a recording, choose **Generate → Tone**, enter three seconds and press **Apply**. Drag across the last second of the waveform, choose **Effect → Fading → Fade out**, then press **Home** and **Space** to hear the result.
 
-Install [Node.js 22](https://nodejs.org/), then run
-
-```sh
-git clone https://github.com/paisenpai/hemora.git
-cd hemora
-npm ci
-npm start
-```
-
-Open [127.0.0.1:4173](http://127.0.0.1:4173). The compiled engine is included. After the first load finishes caching, reopen the same address offline. In a supported browser, use **Install app** to launch Hemora in its own window.
-
-**Try it without a file.** Choose **Generate → Tone**, enter three seconds and press **Apply**. Drag across the last second of the waveform, choose **Effect → Fading → Fade out**, then press **Home** and **Space** to hear the result.
+After the editor finishes caching, you can reopen it offline in the same browser. Use **Install app** in supported browsers to give Hemora its own window.
 
 ## Edit
 
@@ -29,6 +20,7 @@ Open [127.0.0.1:4173](http://127.0.0.1:4173). The compiled engine is included. A
 | Split a clip | Place the cursor inside the waveform and press **S**. Both clips stay on the same track. |
 | Adjust a clip boundary | Drag either waveform edge inward to trim or outward to restore audio. |
 | Cut a precise excerpt | Enter **Start** and **End** times, then press **T** to trim. |
+| Preview at another speed | Adjust **Speed** to see playback times change. Use **Effect → Pitch and Tempo → Change Speed and Pitch** to change the exported audio. |
 | Record a second take | Position the cursor and click the microphone. Click again to finish. |
 | Fade a clip | Drag a white dot on the waveform. Use **Tracks → Crossfade Overlap** for two overlapping takes on adjacent tracks. |
 | Balance tracks | Open **View → Mixer** for live levels, gain, pan, mute and solo. |
@@ -53,7 +45,9 @@ Every format supports mono or stereo at 32, 44.1 or 48 kHz. Tags and cover art a
 
 **Limits** are 256 MiB and 20 minutes per input, with up to 512 MiB of decoded source audio per project. WAV and AIFF exports can run up to 60 minutes per file. MP3 and FLAC support up to 10 minutes.
 
-## Build and test
+## Development
+
+Hemora uses [Blood](https://github.com/anomalyco/blood) compiled to WebAssembly and the Web Audio API. The compiled engine is included. With Node.js 22 installed, run `npm ci` followed by `npm start` to work on the editor. [MIT licensed](LICENSE).
 
 To rebuild the engine, install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and `wasm-ld`, then run `npm run build`. To run the tests, install Edge and put `ffmpeg` and `ffprobe` on your PATH, then run `npm test`.
 

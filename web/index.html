@@ -11,7 +11,7 @@
 <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <header>
-<strong><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 16v9m8-16v22m9-28v34m9-26v18m8-13v8"/></svg>HEMORA</strong>
+<strong><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 5V35 M31 5V35 M2.5 16V24 M37.5 16V24 M9 20H13L16.5 14L21 27L25 18L27 20H31"/></svg>HEMORA</strong>
 <button id="projects" title="Projects and saved files" data-i="folder"><span>Projects</span></button>
 <label class="project"><input id="name" aria-label="Project name" value="Untitled project" maxlength="80"><i data-i="edit"></i></label>
 <div class="space"></div>
@@ -39,7 +39,6 @@
 <button id="trim" data-i="trim" title="Trim to selection (T)"></button>
 <button id="copy" data-i="copy" title="Duplicate track (Ctrl+D)"></button>
 <button id="remove" data-i="remove" title="Delete selection or clip (Delete)"></button>
-<button id="effects" data-i="fx" title="Effects"  aria-haspopup="menu" aria-controls="fx" disabled><span>Effects</span></button>
 </div>
 <div class="group zoom">
 <button id="out" data-i="out" title="Zoom out (-)"></button>
@@ -93,7 +92,7 @@
 </div>
 <div class="speed">
 <label for="speed">Speed <output id="speedValue">1.00×</output></label>
-<input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Playback speed">
+<input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Playback speed" title="Preview speed · Exports use original timing">
 <button id="normal" title="Reset playback speed" data-i="undo"></button>
 </div>
 <button id="timingToggle" aria-expanded="false" aria-controls="gridOptions range">Timing</button>

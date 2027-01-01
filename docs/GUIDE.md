@@ -24,7 +24,7 @@ See [architecture](ARCHITECTURE.md), [initial feasibility](FEASIBILITY.md), [mil
 
 ## Editor menus and effects
 
-Use the Effect menu or the toolbar shortcut. Pick a category, then a command. Arrow keys navigate menus, Escape backs out. Ctrl/Cmd+R repeats the last successful effect with the same settings while editing. Ctrl/Cmd+Z restores the prior edit.
+Use the Effect menu. Pick a category, then a command. Arrow keys navigate menus, Escape backs out. Ctrl/Cmd+R repeats the last successful effect with the same settings while editing. Ctrl/Cmd+Z restores the prior edit.
 
 The 21 built-in effects work on the active clip or its intersection with a time selection. Echo and reverb end at the selected boundary. Change Speed and Pitch resamples the selected audio, shifting the remainder of that clip and subsequent clips on the same track. Other tracks retain their timeline positions. Pitch and tempo cannot be adjusted independently. Analyze provides peak, RMS and full-scale sample count. Generate adds a 440 Hz tone, a 100 Hz–8 kHz chirp, white noise or silence on a new track.
 
@@ -40,4 +40,4 @@ Projects supports keyboard, wheel and swipe navigation. Use left/right to change
 
 Tempo counts quarter notes per minute. Set the time signature to define the bar length and beat unit. Enable Snap for bar, beat or note subdivisions. Snapping applies to timeline clicks, selections, clip moves, keyboard nudges and drops. At distant zoom levels only some grid lines are drawn. Project copies remember the grid settings.
 
-Type seconds or HH:MM:SS.sss in Start and End for exact positions independent of snapping. Press Enter to commit or Escape to cancel. Speed previews at 0.25× to 2×, changing pitch along with speed. Export and mixdown always use the original timeline rate. On smaller screens tap Timing for grid and selection controls.
+Type seconds or HH:MM:SS.sss in Start and End for exact positions independent of snapping. Press Enter to commit or Escape to cancel. Speed previews at 0.25× to 2×, changing pitch along with speed. The ruler, playhead clock, track ends and selection fields follow preview speed. Export and mixdown always use the original timeline rate. On smaller screens tap Timing for grid and selection controls.

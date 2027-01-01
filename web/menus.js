@@ -137,7 +137,6 @@ export function menuBar(build) {
     }
     bar.append(el)
   }
-  bind($('effects'),'Effect')
   child.onpointerenter=()=>clearTimeout(timer)
   root.onscroll=collapse
   for(const menu of [root,child]) menu.onkeydown=e=>{
@@ -160,9 +159,8 @@ export function menuBar(build) {
     e.stopPropagation()
   }
   document.addEventListener('pointerdown',e=>{
-    if(anchor && !e.target.closest('#fx,#flyout,#menus,#effects')) close()
+    if(anchor && !e.target.closest('#fx,#flyout,#menus')) close()
   },true)
-  bar.onscroll=()=>{if(anchor && !bar.contains(anchor)) close()}
   window.addEventListener('resize',close)
   window.addEventListener('blur',close)
 }
