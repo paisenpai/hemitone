@@ -673,10 +673,14 @@ body header #record[aria-pressed=true] span{display:inline;font-variant-numeric:
   body header:has(#listen:not([hidden])) :is(#projects,strong,.project){display:none}
   header:has(#listen:not([hidden])) #inputMeter{flex:1}
 }
-.startActions,.quickHead,.quickOptions,#queue li{display:flex;align-items:center;gap:10px}
-.startActions{pointer-events:auto}
-#quick{height:46px;padding:0 21px;border-radius:26px;background:#ffffff12;border:1px solid #ffffff25}
-#quick:hover,#quickPick:hover{background:#ffffff20}
+.quickHead,.quickOptions,#queue li{display:flex;align-items:center;gap:10px}
+#quick{pointer-events:auto;width:94%;height:78px;margin-top:24px;padding:0 18px;gap:14px;text-align:left;border-radius:23px}
+#quick>svg{flex:none}
+#quick>svg:first-child{width:40px;height:40px;padding:9px;border-radius:50%;background:#45000e38;border:1px solid #fff4}
+#quick>svg:last-child{margin-left:auto}
+#quickLabel{display:block;font-size:19px;font-weight:700;letter-spacing:-.4px}
+#quickHint{display:block;font-size:12px;font-weight:500;color:#fff4f5;margin-top:3px}
+#quickPick:hover{background:#ffffff20}
 #converter{width:min(530px,94vw);max-height:92dvh;background:linear-gradient(145deg,#4614218a,transparent 55%),#19151bf2}
 .quickHead{justify-content:space-between}
 .quickHead h2{margin:0;font-size:24px}
@@ -696,8 +700,17 @@ body header #record[aria-pressed=true] span{display:inline;font-variant-numeric:
 #quickClear{height:32px;font-size:12px}
 #quickRun{width:100%;height:46px;margin-top:15px}
 @media(max-width:440px),(max-height:530px){
-  .startActions,.quickOptions{gap:6px}
-  #empty .startActions button{font-size:13px;padding:0 12px;height:40px}
+  .quickOptions{gap:6px}
+  #quick{width:100%;height:68px;padding:0 12px;gap:9px;margin-top:18px}
+  #quickLabel{font-size:17px}
+  #quickHint{font-size:11px}
+  #quick>svg:first-child{width:34px;height:34px;padding:7px}
   #converter{padding:17px}
   .quickOptions select{padding:0 3px;font-size:12px}
+}
+@media(max-height:530px){
+  #quick{width:auto;height:44px;margin:0;border-radius:24px}
+  #quickHint,#quick>svg:last-child{display:none}
+  #quick>svg:first-child{width:19px;height:19px;padding:0;background:none;border:none}
+  #quickLabel{font-size:14px}
 }

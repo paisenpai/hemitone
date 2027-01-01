@@ -69,11 +69,13 @@
 <div class="drop-glass">
 <canvas width="480" height="148" aria-hidden="true"></canvas>
 <h1>Drop audio here</h1>
-<div class="startActions">
-<button data-i="plus" class="primary" id="add">Import audio</button>
-<button id="quick" aria-haspopup="dialog">Quick convert</button>
-</div>
+<button data-i="plus" id="add">Import audio</button>
 <small>MP3 · WAV · FLAC · OGG · M4A · OPUS</small>
+<button id="quick" class="primary" aria-haspopup="dialog" aria-labelledby="quickLabel" aria-describedby="quickHint">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18l-5-5M21 17H3l5 5"/></svg>
+<span><span id="quickLabel">Quick convert</span><span id="quickHint">One file or a batch</span></span>
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+</button>
 </div>
 </div>
 </main>
