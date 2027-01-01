@@ -641,3 +641,28 @@ body:has(#empty[hidden]) #hint.ready{display:none}
 #recovery div{display:flex;gap:6px}
 #recoveryError:empty{display:none}
 @media(max-width:620px){#recovery{gap:6px}#drafts{width:58vw}#recovery :is(button,select){height:32px}}
+#upgrade{display:flex;align-items:center;justify-content:center;gap:12px;padding:4px 12px;background:#470b19;color:#fff;font-size:13px}
+#upgrade button{background:none;border:0;font-size:20px}
+#listen{padding-inline:9px}
+#listenLevel{min-width:4ch;text-align:right}
+#listenGain{min-width:0;flex:1}
+body header #record[aria-pressed=true]{width:auto;gap:6px;padding-inline:10px}
+body header #record[aria-pressed=true] span{display:inline;font-variant-numeric:tabular-nums}
+@media(pointer:coarse){
+  #ticks{touch-action:pan-x;user-select:none}
+  .clip canvas{touch-action:pan-y}
+  .handle{height:38px;padding-top:10px}
+  .clip canvas{height:calc(100% - 38px)}
+  .edge{top:38px;width:min(28px,38%)}
+  .fade{width:30px;height:30px;top:38px}
+  .fade[data-tool=fadeIn]{left:clamp(0px,calc(var(--fade-in) - 15px),100% - 30px)}
+  .fade[data-tool=fadeOut]{right:clamp(0px,calc(var(--fade-out) - 15px),100% - 30px)}
+  .grip{height:16px;bottom:-7px}
+}
+@media(max-width:620px){
+  header:has(#listen:not([hidden])) #export{display:none}
+}
+@media(max-width:760px){
+  body header:has(#listen:not([hidden])) :is(#projects,strong,.project){display:none}
+  header:has(#listen:not([hidden])) #inputMeter{flex:1}
+}

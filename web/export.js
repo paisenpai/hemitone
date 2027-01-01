@@ -1,14 +1,13 @@
 import {withAudioWorker,render} from './audio.js'
 
-// The FLAC encoder still requires a complete PCM buffer.
-export const exportMinutes=format=>format==='flac'?10:60
+export const exportMinutes=60
 async function encode(job,settings,signal,progress) {
   const {format,channels,rate,bitrate,volume}=settings
   const pcm=format==='wav' || format==='aiff'
   const frames=Math.round((job.to-job.from)*rate)
-  const limit=exportMinutes(format)*60
+  const limit=exportMinutes*60
   if(frames<1 || frames>rate*limit) throw Error('Choose audio up to '+limit/60+' minutes for '+format.toUpperCase()+'.')
-  const step=format==='flac'?frames:rate*10
+  const step=rate*10
   const parts=[]
   await withAudioWorker(async process=>{
     for(let i=0;i<frames;i+=step) {
@@ -19,6 +18,10 @@ async function encode(job,settings,signal,progress) {
       signal.throwIfAborted()
       progress('Encoding',(i+next)/2/frames)
       const bytes=await process(mix,{format,bitrate,final:next===frames})
+      if(format==='flac' && !i) {
+        // STREAMINFO stores the low 32 bits of the sample count at offset 22.
+        new DataView(bytes.buffer,bytes.byteOffset).setUint32(22,frames)
+      }
       if(pcm && !i) {
         const view=new DataView(bytes.buffer,bytes.byteOffset)
         const size=frames*channels*2

@@ -12,6 +12,8 @@ To try Hemitone without a recording, choose **Generate → Tone**, enter three s
 
 After the editor finishes caching, you can reopen it offline in the same browser. Use **Install app** in supported browsers to give Hemitone its own window.
 
+When **Update ready** appears, save your project, close all Hemitone windows and tabs, then reopen the editor. An update can wait while you finish a recording.
+
 ## Edit
 
 | To | Do this |
@@ -22,6 +24,8 @@ After the editor finishes caching, you can reopen it offline in the same browser
 | Cut a precise excerpt | Enter **Start** and **End** times, then press **T** to trim. |
 | Preview at another speed | Adjust **Speed** to see playback times change. Use **Effect → Pitch and Tempo → Change Speed and Pitch** to change the exported audio. |
 | Record a second take | Position the cursor and click the microphone. Click again to finish. |
+| Monitor a recording | Connect headphones, start recording and open **Monitor**. Raise the level gradually. This affects headphone volume only and resets after each take. |
+| Navigate by touch | Swipe along the ruler to scroll. Tap it to seek, or drag across a waveform to select audio. |
 | Fade a clip | Drag a white dot on the waveform. Use **Tracks → Crossfade Overlap** for two overlapping takes on adjacent tracks. |
 | Balance tracks | Open **View → Mixer** for live levels, gain, pan, mute and solo. |
 | Reuse an effect | Select another passage and press **Ctrl+R** to repeat the last settings. |
@@ -43,7 +47,7 @@ Every format supports mono or stereo at 32, 44.1 or 48 kHz. Tags and cover art a
 
 **Input** depends on the browser. Tested in Edge on Windows with WAV, MP3, FLAC, Ogg Vorbis, Opus, M4A and AAC. AIFF export works, but AIFF import failed in Edge.
 
-**Limits** are 256 MiB and 20 minutes per input, with up to 512 MiB of decoded source audio per project. WAV, AIFF and MP3 exports render in 10-second chunks and support up to 60 minutes per file. FLAC supports up to 10 minutes.
+**Limits** are 256 MiB and 20 minutes per input, with up to 512 MiB of decoded source audio per project. All four formats render in 10-second chunks and support up to 60 minutes per file.
 
 ## Development
 

@@ -353,8 +353,9 @@ function newTrack(name,buffer,peaks,start) {
 function splitIndex(t) {
   return t.clips.findIndex(c=>frame(cursor-c.start)>0 && frame(cursor-c.start)<c.length-.5/rate)
 }
+const coarse=matchMedia('(pointer: coarse)')
 function waveform(canvas,t,color) {
-  const w=canvas.width=Math.min(12000,Math.max(1,Math.ceil(t.length*scale*2)))
+  const w=canvas.width=Math.min(coarse.matches?4096:12000,Math.max(1,Math.ceil(t.length*scale*2)))
   canvas.height=220
   const c=canvas.getContext('2d')
   const step=t.peaks.length/t.buffer.duration
@@ -684,8 +685,17 @@ function nudge(e,i,j,tool) {
 }
 function gesture(event,i) {
   if(event.button!==0 || !tracks.length || !event.isPrimary) return
-  pause()
   const el=event.currentTarget
+  // A touch drag on the ruler scrolls the timeline. Seek only on a tap.
+  if(event.pointerType==='touch' && el===$('ticks')) {
+    el.onpointerup=e=>{
+      if(e.pointerId===event.pointerId && Math.abs(e.clientX-event.clientX)<8) seek(snapTime(position(e)))
+    }
+    el.onpointercancel=el.onlostpointercapture=()=>{el.onpointerup=null}
+    el.setPointerCapture(event.pointerId)
+    return
+  }
+  pause()
   el.setPointerCapture(event.pointerId)
   const t=tracks[i],clip=event.target.closest('.clip'),tool=event.target.dataset.tool
   const x=position(event)
@@ -699,7 +709,8 @@ function gesture(event,i) {
   update()
   el.onpointermove=e=>{
     const at=position(e)
-    if(!changed && Math.abs(at-x)*scale<3 && (tool!=='move' || Math.abs(e.clientY-event.clientY)<3)) return
+    const threshold=event.pointerType==='touch'?8:3
+    if(!changed && Math.abs(at-x)*scale<threshold && (tool!=='move' || Math.abs(e.clientY-event.clientY)<threshold)) return
     if(tool==='move') {
       const rows=Array.from($('tracks').children)
       const index=rows.findIndex(row=>{
@@ -859,7 +870,7 @@ function options() {
   const mp3=$('format').value==='mp3'
   $('quality').hidden=!mp3
   const batch=$('source').value==='batch'
-  $('note').textContent=(batch?'One file per track · ':mp3?'Bitrate in kbps · ':'16-bit PCM · ')+exportMinutes($('format').value)+' min max'
+  $('note').textContent=(batch?'One file per track · ':mp3?'Bitrate in kbps · ':'16-bit PCM · ')+exportMinutes+' min max'
   $('save').textContent=batch?'Download ZIP':'Download'
 }
 $('source').onchange=$('format').onchange=options
@@ -913,7 +924,30 @@ draw()
 
 const mic=$('record')
 mic.hidden=!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
-let recorder
+let recorder,headphones
+$('listen').onclick=()=>$('monitoring').showModal()
+function listenLevel() {
+  const level=$('listenGain').valueAsNumber
+  if(headphones) headphones.gain.setTargetAtTime(level/100,ctx.currentTime,.01)
+  $('listenLevel').value=level?level+'%':'Off'
+  $('listen').setAttribute('aria-pressed',String(level>0))
+}
+$('listenGain').oninput=listenLevel
+function muteMonitor() {
+  $('listenGain').value=0
+  listenLevel()
+}
+$('silenceMic').onclick=muteMonitor
+navigator.mediaDevices?.addEventListener?.('devicechange',muteMonitor)
+document.addEventListener('visibilitychange',()=>{if(document.hidden) muteMonitor()})
+function closeMonitor() {
+  $('monitoring').close()
+  headphones?.disconnect()
+  headphones=null
+  muteMonitor()
+  $('listen').hidden=true
+  $('import').hidden=false
+}
 function openState(state) {
   pause()
   checkpoint()
@@ -940,7 +974,8 @@ document.addEventListener('input',e=>{
 })
 mic.onclick=async()=>{
   if(recorder) {
-    recorder.stop()
+    if(recorder.state!=='inactive') recorder.stop()
+    closeMonitor()
     mic.disabled=true
     return
   }
@@ -958,15 +993,31 @@ mic.onclick=async()=>{
     await ctx.resume()
     recorder=new MediaRecorder(stream)
     input=ctx.createMediaStreamSource(stream)
+    headphones=ctx.createGain()
+    headphones.gain.value=0
+    input.connect(headphones).connect(ctx.destination)
+    $('import').hidden=true
+    $('listen').hidden=false
+    listenLevel()
     const meter=tap(ctx,input)
     $('inputMeter').hidden=false
-    monitor=setInterval(()=>paintMeter($('inputMeter'),meter),50)
+    const started=performance.now()
+    let elapsed=-1
+    monitor=setInterval(()=>{
+      paintMeter($('inputMeter'),meter)
+      const second=Math.floor((performance.now()-started)/1000)
+      if(second!==elapsed) {
+        elapsed=second
+        mic.querySelector('span').textContent=clock(second).split('.')[0]
+      }
+    },50)
     const chunks=[]
     recorder.ondataavailable=e=>chunks.push(e.data)
     limit=setTimeout(()=>{if(recorder?.state==='recording') mic.click()},seconds*1000)
     recorder.onstop=()=>{
       clearTimeout(limit)
       clearInterval(monitor)
+      closeMonitor()
       input.disconnect()
       $('inputMeter').hidden=true
       stream.getTracks().forEach(track=>track.stop())
@@ -982,14 +1033,15 @@ mic.onclick=async()=>{
       else hint('No audio captured.')
     }
     recorder.start(1000)
-    mic.innerHTML=icon('stop')+'<span>Finish</span>'
+    mic.innerHTML=icon('stop')+'<span aria-hidden="true">00:00</span>'
     mic.title='Stop recording'
     mic.setAttribute('aria-label',mic.title)
     mic.setAttribute('aria-pressed','true')
-    hint('Recording microphone · Click the red square to finish')
+    hint('Recording microphone')
   } catch(error) {
     clearTimeout(limit)
     clearInterval(monitor)
+    closeMonitor()
     input?.disconnect()
     $('inputMeter').hidden=true
     stream?.getTracks().forEach(track=>track.stop())
@@ -1032,7 +1084,7 @@ function setupGlass() {
     // Cap backing stores on high-DPI screens. Only the stationary layer
     // needs a full-resolution glass rim. CSS moves the other two textures.
     const area=canvas.clientWidth*canvas.clientHeight
-    const ratio=Math.min(2,devicePixelRatio,Math.sqrt(2000000/area))
+    const ratio=Math.min(coarse.matches?1.5:2,devicePixelRatio,Math.sqrt((coarse.matches?800000:2000000)/area))
     const w=canvas.width=Math.round(canvas.clientWidth*ratio)
     const h=canvas.height=Math.round(canvas.clientHeight*ratio)
     const c=canvas.getContext('2d',{willReadFrequently:true})
@@ -1049,7 +1101,7 @@ function setupGlass() {
     for(let layer=0;layer<3;layer++) {
       const surface=waves[layer]
       if(surface!==canvas) {
-        const density=Math.min(ratio,Math.sqrt(1000000/area))
+        const density=Math.min(ratio,Math.sqrt((coarse.matches?400000:1000000)/area))
         surface.width=Math.round(canvas.clientWidth*density)
         surface.height=Math.round(canvas.clientHeight*density)
       }
@@ -1411,7 +1463,7 @@ menuBar(()=>{
     ],
     Transport:[
       group('Playing',[click(playing?'Pause':'Play','play','Space'),click('Stop','stop')]),
-      group('Recording',[click(recorder?'Finish Recording':'Record…','record')]),
+      group('Recording',[click(recorder?'Finish Recording':'Record…','record'),click('Mic Monitoring…','listen')]),
       group('Cursor to',skip),
       group('Looping',[click(loop?'Disable Loop':'Enable Loop','loop'),['Loop Selection',()=>{
         if(!loop) $('loop').click()
@@ -1452,5 +1504,17 @@ menuBar(()=>{
 })
 
 if('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(()=>hint('Offline cache unavailable'))
+  const notice=$('upgrade')
+  notice.querySelector('button').onclick=()=>{notice.hidden=true}
+  navigator.serviceWorker.register('./sw.js').then(reg=>{
+    const watch=()=>{
+      const next=reg.installing
+      next?.addEventListener('statechange',()=>{
+        if(next.state==='installed' && reg.active) notice.hidden=false
+      })
+    }
+    reg.addEventListener('updatefound',watch)
+    watch()
+    if(reg.waiting) notice.hidden=false
+  }).catch(()=>hint('Offline cache unavailable'))
 }

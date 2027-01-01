@@ -72,6 +72,7 @@ try {
   assert.ok(a.equals(decode(dir+names[1])))
   assert.ok(a.equals(decode(await save('aiff','track'))))
   assert.ok(Math.abs(a.readInt16LE(44100*20+20))>3000)
+  assert.ok(a.equals(decode(await save('flac','track'))))
   const mp3=decode(await save('mp3','track'))
   assert.ok(mp3.length>=a.length && mp3.length-a.length<3*1152*2)
   // At 44.1 kHz, 22 cycles of the 440 Hz tone span exactly 2205 samples.

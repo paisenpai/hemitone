@@ -46,7 +46,15 @@ try {
       assert.ok(peak>6000,'MP3 dropout near '+second+'s')
     }
   }
-  console.log('601 s WAV and MP3 with split and 60 export boundaries passed')
+  await page.click('#export')
+  await page.selectOption('#format','flac')
+  const lossless=page.waitForEvent('download')
+  await page.click('#save')
+  const flac='tests/tmp/long-export.flac'
+  await (await lossless).saveAs(flac)
+  const raw=execFileSync('ffmpeg',['-v','error','-xerror','-i',flac,'-f','s16le','-'],{maxBuffer:60000000})
+  assert.ok(raw.equals(pcm),'FLAC samples differ from WAV')
+  console.log('601 s WAV, FLAC and MP3 with split and 60 export boundaries passed')
 } finally {
   await browser.close()
   server.close()

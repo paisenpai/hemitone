@@ -105,14 +105,7 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect, final=true
       case 'peaks': bytes=peaks.slice(); break
       case 'wav': bytes=output; break
       case 'flac': {
-        const capacity = size*2+65536
-        const src = e.blood_alloc(size,16)>>>0
-        const dst = e.blood_alloc(capacity,16)>>>0
-        if (!src || !dst) throw Error('Insufficient memory')
-        new Uint8Array(e.memory.buffer,src,size).set(output.subarray(44))
-        const n = e.hemitone_flac(src,size,dst,capacity,rate,count)
-        if (!n) throw Error('FLAC encoding failed')
-        bytes = new Uint8Array(e.memory.buffer,dst,n).slice()
+        bytes=flac(output.subarray(44),rate,count,final)
         break
       }
       case 'mp3': {
@@ -164,4 +157,73 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect, final=true
   } catch(error) {
     postMessage({error:error.message})
   }
+}
+
+// The engine emits fixed 4096-sample FLAC blocks. Request one at a time
+// so frame boundaries are known even for arbitrary compressed payloads.
+// RFC 9639 sections 8 and 9 define STREAMINFO, frame numbers and CRCs.
+let src,dst,frameNumber=0,remainder
+const crcTable=Uint16Array.from({length:256},(_,i)=>{
+  let v=i<<8
+  for(let j=0;j<8;j++) v=(v<<1)^((v&0x8000)?0x8005:0)
+  return v
+})
+function flac(pcm,rate,count,final) {
+  const stride=4096*count*2
+  // Keep the render boundaries identical to WAV. Only the last FLAC
+  // frame may be shorter than the stream's fixed block size.
+  if(remainder?.length) {
+    const joined=new Uint8Array(remainder.length+pcm.length)
+    joined.set(remainder)
+    joined.set(pcm,remainder.length)
+    pcm=joined
+  }
+  if(!final) {
+    const end=pcm.length-pcm.length%stride
+    remainder=pcm.slice(end)
+    pcm=pcm.subarray(0,end)
+  }
+  src??=e.blood_alloc(stride,16)>>>0
+  dst??=e.blood_alloc(65536,16)>>>0
+  if(!src || !dst) throw Error('Insufficient memory')
+  const parts=[]
+  for(let start=0;start<pcm.length;start+=stride) {
+    const data=pcm.subarray(start,start+stride)
+    new Uint8Array(e.memory.buffer,src,data.length).set(data)
+    const n=e.hemitone_flac(src,data.length,dst,65536,rate,count)
+    const file=new Uint8Array(e.memory.buffer,dst,n)
+    if(n<51 || file[4]!==128 || file[7]!==34 || file[42]!==255 || file[43]!==248 || file[46]!==0)
+      throw Error('Unexpected FLAC frame')
+    if(!frameNumber) {
+      const info=file.slice(0,42)
+      info.fill(0,12,18) // Unknown compressed frame sizes.
+      info.fill(0,26) // No whole-stream MD5. Each frame has its own CRC.
+      parts.push(info)
+    }
+    const id=frameNumber++
+    // One hour at 48 kHz takes fewer than 65536 frames.
+    const number=id<128?[id]:id<2048?[192|(id>>6),128|(id&63)]:
+      [224|(id>>12),128|((id>>6)&63),128|(id&63)]
+    const frame=new Uint8Array(n-42+number.length-1)
+    frame.set(file.subarray(42,46))
+    frame.set(number,4)
+    frame.set(file.subarray(47),4+number.length)
+    const blockCode=frame[2]>>4,rateCode=frame[2]&15
+    const end=4+number.length+(blockCode===6?1:blockCode===7?2:0)+(rateCode===12?1:rateCode>=13?2:0)
+    let crc=0
+    for(let i=0;i<end;i++) {
+      crc^=frame[i]
+      for(let j=0;j<8;j++) crc=((crc<<1)^((crc&128)?7:0))&255
+    }
+    frame[end]=crc
+    crc=0
+    for(let i=0;i<frame.length-2;i++) crc=((crc<<8)^crcTable[(crc>>8)^frame[i]])&65535
+    frame[frame.length-2]=crc>>8
+    frame[frame.length-1]=crc
+    parts.push(frame)
+  }
+  const result=new Uint8Array(parts.reduce((sum,p)=>sum+p.length,0))
+  let offset=0
+  for(const part of parts) {result.set(part,offset);offset+=part.length}
+  return result
 }

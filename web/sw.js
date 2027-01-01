@@ -18,9 +18,7 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
   const request=event.request
   if(request.method!=='GET' || !urls.has(request.url)) return
-  // Prefer the local server during development. The cached shell also runs without it.
-  event.respondWith(fetch(request).catch(async()=>{
-    const cache=await caches.open(version)
-    return await cache.match(request) || Response.error()
-  }))
+  // Keep lazy workers and codecs on the editor's installed release.
+  event.respondWith(caches.open(version).then(async cache=>
+    await cache.match(request) || fetch(request)))
 })

@@ -18,6 +18,7 @@
 <div id="inputMeter" class="meter" role="meter" aria-label="Mic peak" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-60" hidden><i></i><i></i></div>
 <button id="record" data-i="record" title="Record microphone" aria-label="Record microphone" hidden><span>Record</span></button>
 <button id="import" data-i="import">Import</button>
+<button id="listen" hidden>Monitor</button>
 <button id="export" data-i="export" class="primary" disabled>Export</button>
 <input id="files" type="file" multiple hidden accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aiff">
 </header>
@@ -52,6 +53,7 @@
 <div><button id="discard">Discard</button><button id="recover" class="primary">Restore</button></div>
 <span id="recoveryError" role="alert"></span>
 </section>
+<div id="upgrade" role="status" hidden>Update ready. Save your work, then close all Hemitone tabs and reopen.<button aria-label="Dismiss update notice">×</button></div>
 <main>
 <div id="scroll">
 <div id="surface">
@@ -144,6 +146,12 @@
 </dialog>
 <div id="fx" role="menu" popover="manual"></div>
 <div id="flyout" role="menu" popover="manual"></div>
+<dialog id="monitoring" aria-labelledby="monitorTitle">
+<h2 id="monitorTitle">Mic monitoring</h2>
+<p>Connect headphones before raising the level to avoid feedback.</p>
+<label>Headphones <input id="listenGain" type="range" min="0" max="100" value="0"><output id="listenLevel">Off</output></label>
+<form method="dialog" class="buttons"><button type="button" id="silenceMic">Mute monitor</button><button class="primary">Done</button></form>
+</dialog>
 <dialog id="parameter">
 <form>
 <h2></h2>
