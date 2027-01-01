@@ -1,0 +1,28 @@
+name: Repository layout
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    name: Public file check
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the entire candidate tree
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          files = subprocess.check_output(["git", "ls-tree", "-rz", "--name-only", "HEAD"]).split(b"\0")
+          blocked = [p for p in files if p != b"README.md" and
+                     (p.lower().startswith(b"docs/") or p.lower().endswith((b".md", b".mdx", b".markdown")))]
+          if blocked:
+              print("Keep development notes on the docs branch:", *map(repr, blocked), sep="\n")
+              raise SystemExit(1)
+          PY

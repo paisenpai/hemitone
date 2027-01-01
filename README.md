@@ -54,4 +54,4 @@ Every format supports mono or stereo at 32, 44.1 or 48 kHz. Tags and cover art a
 
 To rebuild the engine, install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and `wasm-ld`, then run `npm run build`. To run the tests, install Edge and put `ffmpeg` and `ffprobe` on your PATH, then run `npm test`.
 
-[User guide](https://github.com/paisenpai/hemora/blob/dev/docs/GUIDE.md) · [Development notes](https://github.com/paisenpai/hemora/tree/dev/docs) · [Blood license](BLOOD-LICENSE.txt) · [LAME MP3 encoder](https://github.com/shijinyu/lamejs)
+[User guide](https://github.com/paisenpai/hemora/blob/docs/docs/GUIDE.md) · [Development notes](https://github.com/paisenpai/hemora/tree/docs/docs) · [Blood license](BLOOD-LICENSE.txt) · [LAME MP3 encoder](https://github.com/shijinyu/lamejs)
