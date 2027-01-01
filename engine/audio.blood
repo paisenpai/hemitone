@@ -8,8 +8,8 @@ fn quantize(x: f32) -> i16 {
 }
 
 // One planar channel per call. The destination holds interleaved frames.
-@export("hemora_pcm")
-pub fn hemora_pcm(samples: [f32], mut dest: [i16], channels: u64, channel: u64) -> bool {
+@export("hemitone_pcm")
+pub fn hemitone_pcm(samples: [f32], mut dest: [i16], channels: u64, channel: u64) -> bool {
     if channels == 0 || channels > 2 || channel >= channels { return false }
     if dest.len() != samples.len() * channels { return false }
     for i in 0..samples.len() {
@@ -18,8 +18,8 @@ pub fn hemora_pcm(samples: [f32], mut dest: [i16], channels: u64, channel: u64) 
     true
 }
 
-@export("hemora_header")
-pub fn hemora_header(mut words: [u32], rate: u32, channels: u32, size: u32) -> bool {
+@export("hemitone_header")
+pub fn hemitone_header(mut words: [u32], rate: u32, channels: u32, size: u32) -> bool {
     if words.len() != 11 || rate == 0 || rate > 384000 { return false }
     if channels < 1 || channels > 2 || size > 4294967259 { return false }
     let stride = channels * 2

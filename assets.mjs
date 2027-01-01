@@ -15,5 +15,5 @@ async function serviceWorker() {
   const hash=createHash('sha256')
   for(const file of Object.keys(types)) if(file!=='sw.js') hash.update(await asset(file))
   const script=await readFile(new URL('./web/sw.js',import.meta.url),'utf8')
-  return script.replace('hemora-shell-v1','hemora-shell-'+hash.update(script).digest('hex').slice(0,16))
+  return script.replace('hemitone-shell-v1','hemitone-shell-'+hash.update(script).digest('hex').slice(0,16))
 }

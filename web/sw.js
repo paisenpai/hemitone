@@ -1,4 +1,4 @@
-const version='hemora-shell-v1'
+const version='hemitone-shell-v1'
 const assets=['./','./index.html','./style.css','./app.js','./audio.js','./export.js','./menus.js','./projects.js','./recovery.js',
   './engine.wasm','./worker.js','./lame.js','./fonts/syne.woff2','./fonts/space-grotesk.woff2',
   './manifest.webmanifest','./icon-192.png','./icon-512.png']
@@ -10,7 +10,7 @@ self.addEventListener('install',event=>{
 self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
     for(const key of await caches.keys()) {
-      if(key.startsWith('hemora-shell-') && key!==version) await caches.delete(key)
+      if(key.startsWith('hemitone-shell-') && key!==version) await caches.delete(key)
     }
     await self.clients.claim()
   })())

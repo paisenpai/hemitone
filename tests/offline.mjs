@@ -17,7 +17,7 @@ try {
       const url='http://127.0.0.1:'+server.address().port
       await page.goto(url+'/style.css')
       await page.evaluate(async()=>{
-        await caches.open('hemora-shell-old')
+        await caches.open('hemitone-shell-old')
         await caches.open('other-cache')
       })
       await page.goto(url)
@@ -28,7 +28,7 @@ try {
         assert.deepEqual(result.installabilityErrors,[])
       }
       const keys=await page.evaluate(()=>caches.keys())
-      assert.ok(keys.includes('other-cache') && !keys.includes('hemora-shell-old'))
+      assert.ok(keys.includes('other-cache') && !keys.includes('hemitone-shell-old'))
       await page.context().setOffline(true)
       await page.reload()
       if(!await page.evaluate(()=>Boolean(window.OfflineAudioContext && window.AudioContext))) {

@@ -1,9 +1,11 @@
+import {storageName} from './projects.js'
+const database=await storageName('-recovery')
 // A draft owns one small timeline record and immutable audio sources.
 // Commit both in one transaction so a failed write leaves the previous edit intact.
 const $=id=>document.getElementById(id)
 function openDB() {
   return new Promise((resolve,reject)=>{
-    const request=indexedDB.open('hemora-recovery',1)
+    const request=indexedDB.open(database,1)
     request.onupgradeneeded=()=>{
       request.result.createObjectStore('drafts')
       request.result.createObjectStore('audio')
@@ -31,7 +33,7 @@ function remove(db,id) {
 function claim(id) {
   if(!navigator.locks) return Promise.resolve(()=>{})
   return new Promise((resolve,reject)=>{
-    navigator.locks.request('hemora:'+id,{ifAvailable:true},lock=>{
+    navigator.locks.request('hemitone:'+id,{ifAvailable:true},lock=>{
       if(!lock) return resolve(null)
       return new Promise(release=>resolve(release))
     }).catch(reject)
@@ -69,7 +71,7 @@ export function recovery(snapshot,restore) {
     const held=await navigator.locks?.query()
     chooser.replaceChildren()
     for(const draft of drafts.sort((a,b)=>b.updated-a.updated)) {
-      if(draft.id===id || held?.held.some(lock=>lock.name==='hemora:'+draft.id)) continue
+      if(draft.id===id || held?.held.some(lock=>lock.name==='hemitone:'+draft.id)) continue
       const name=draft.state.name==='Untitled project'?draft.state.tracks[0].name:draft.state.name
       chooser.add(new Option(name+' · '+new Date(draft.updated).toLocaleString(),draft.id))
     }

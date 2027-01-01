@@ -1,8 +1,8 @@
 namespace engine
 
 // Process one channel block. Position and duration refer to the whole selection.
-@export("hemora_effect")
-pub fn hemora_effect(mut samples: [f32], start: u32, total: u32, mode: u32, factor: f32) -> bool {
+@export("hemitone_effect")
+pub fn hemitone_effect(mut samples: [f32], start: u32, total: u32, mode: u32, factor: f32) -> bool {
     if total < 2 || start.to_u64() + samples.len() > total.to_u64() { return false }
     if mode > 3 || factor < 0.0 { return false }
     for i in 0..samples.len() {
@@ -15,8 +15,8 @@ pub fn hemora_effect(mut samples: [f32], start: u32, total: u32, mode: u32, fact
 
 // State persists across blocks, independently for each channel. Coefficients
 // and delay lengths are calculated by the host for the buffer sample rate.
-@export("hemora_filter")
-pub fn hemora_filter(mut samples: [f32], mut state: [f32], mode: u32, amount: f32, coefficient: f32) -> bool {
+@export("hemitone_filter")
+pub fn hemitone_filter(mut samples: [f32], mut state: [f32], mode: u32, amount: f32, coefficient: f32) -> bool {
     if state.len() < 4 || mode < 5 || mode > 18 { return false }
     if mode == 16 && (state.len() <= 4 || state[0] < 0.0 || state[0].to_u64() >= state.len() - 4) { return false }
     for i in 0..samples.len() {

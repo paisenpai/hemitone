@@ -1,8 +1,8 @@
 namespace engine
 
 // Accumulate peak magnitudes per display column across a planar channel block.
-@export("hemora_peaks")
-pub fn hemora_peaks(samples: [f32], mut peaks: [f32], start: u32, total: u32) -> bool {
+@export("hemitone_peaks")
+pub fn hemitone_peaks(samples: [f32], mut peaks: [f32], start: u32, total: u32) -> bool {
     if total == 0 || start >= total || peaks.len() == 0 { return false }
     let end = start.to_u64() + samples.len()
     if end > total.to_u64() { return false }

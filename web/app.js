@@ -894,7 +894,7 @@ $('settings').querySelector('form').onsubmit=async event=>{
     const name=$('name').value.trim()
     const t=mode==='track'?tracks[active]:tracks.length===1?tracks[0]:null
     const base=name && name!=='Untitled project'?name:t?t.name.replace(/\.[^.]+$/,''):'Mix'
-    link.download=base+'-hemora.'+(mode==='batch'?'zip':format)
+    link.download=base+'-hemitone.'+(mode==='batch'?'zip':format)
     link.href=URL.createObjectURL(blob)
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)

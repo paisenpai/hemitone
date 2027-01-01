@@ -7,7 +7,7 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
     const count = planes.length, frames = planes[0].length
     const size = frames * count * 2
     const ptr = e.blood_alloc(block * 8 + (rate+4)*4, 16) >>> 0
-    if (!ptr || !e.hemora_header(ptr,11,rate,count,size)) throw Error('Invalid parameters')
+    if (!ptr || !e.hemitone_header(ptr,11,rate,count,size)) throw Error('Invalid parameters')
     const memory = e.memory.buffer
     const dest = ptr + block * 4
     const input = new Float32Array(memory,ptr,block)
@@ -33,7 +33,7 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
         for(let i=0;i<segment.length;i+=block) {
           const chunk=segment.subarray(i,i+block)
           input.set(chunk)
-          if(!e.hemora_filter(ptr,chunk.length,dest,length,id,amount,coefficient))
+          if(!e.hemitone_filter(ptr,chunk.length,dest,length,id,amount,coefficient))
             throw Error('Invalid filter settings')
           chunk.set(input.subarray(0,chunk.length))
         }
@@ -76,7 +76,7 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
         else for(let j=from;j<to;j+=block) {
           const chunk=plane.subarray(j,Math.min(j+block,to))
           input.set(chunk)
-          if(!e.hemora_effect(ptr,chunk.length,j-from,to-from,mode,factor)) throw Error('Invalid effect')
+          if(!e.hemitone_effect(ptr,chunk.length,j-from,to-from,mode,factor)) throw Error('Invalid effect')
           chunk.set(input.subarray(0,chunk.length))
         }
       }
@@ -90,8 +90,8 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
       for (const [channel,plane] of planes.entries()) {
         input.set(plane.subarray(start,start+n))
         const ok = format==='peaks'
-          ? e.hemora_peaks(ptr,n,dest,peaks.length,start,frames)
-          : e.hemora_pcm(ptr,n,dest,n*count,BigInt(count),BigInt(channel))
+          ? e.hemitone_peaks(ptr,n,dest,peaks.length,start,frames)
+          : e.hemitone_pcm(ptr,n,dest,n*count,BigInt(count),BigInt(channel))
         if (!ok) throw Error('Invalid audio block')
       }
       if (format!=='peaks') output.set(new Uint8Array(memory,dest,n*count*2),44+start*count*2)
@@ -106,7 +106,7 @@ self.onmessage = async ({data:{planes, rate, format, bitrate, effect}}) => {
         const dst = e.blood_alloc(capacity,16)>>>0
         if (!src || !dst) throw Error('Insufficient memory')
         new Uint8Array(e.memory.buffer,src,size).set(output.subarray(44))
-        const n = e.hemora_flac(src,size,dst,capacity,rate,count)
+        const n = e.hemitone_flac(src,size,dst,capacity,rate,count)
         if (!n) throw Error('FLAC encoding failed')
         bytes = new Uint8Array(e.memory.buffer,dst,n).slice()
         break

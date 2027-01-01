@@ -206,7 +206,7 @@ try {
   await page.getByText('Saved locally.').waitFor()
   // Exercise both formats in one saved project. The second lane uses the old flat shape.
   await page.evaluate(()=>new Promise((resolve,reject)=>{
-    const request=indexedDB.open('hemora',2)
+    const request=indexedDB.open('hemitone',2)
     request.onsuccess=()=>{
       const db=request.result
       const tx=db.transaction('projects','readwrite')

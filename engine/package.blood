@@ -1,1 +1,1 @@
-Package { name: "engine", ffi: Ffi { symbols: ["hemora_*"] }, deps: [Dep { name: "flac", source: .Blood }] }
+Package { name: "engine", ffi: Ffi { symbols: ["hemitone_*"] }, deps: [Dep { name: "flac", source: .Blood }] }

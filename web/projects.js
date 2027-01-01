@@ -1,7 +1,16 @@
+// Use existing same-origin storage when upgrading an older installation.
+export async function storageName(suffix='') {
+  const previous='hemora'+suffix
+  try {
+    if((await indexedDB.databases()).some(d=>d.name===previous)) return previous
+  } catch { /* Storage discovery is optional. */ }
+  return 'hemitone'+suffix
+}
+const database=await storageName()
 // Use the original files store unchanged. A separate store holds editor snapshots.
 function connect() {
   return new Promise((resolve,reject)=>{
-    const request=indexedDB.open('hemora',2)
+    const request=indexedDB.open(database,2)
     request.onupgradeneeded=()=>{
       for(const name of ['files','projects']) {
         if(!request.result.objectStoreNames.contains(name))
@@ -10,7 +19,7 @@ function connect() {
     }
     request.onsuccess=()=>resolve(request.result)
     request.onerror=reject
-    request.onblocked=()=>reject(Error('Close other Hemora tabs and retry.'))
+    request.onblocked=()=>reject(Error('Close other Hemitone tabs and retry.'))
   })
 }
 function transact(db,table,method,key) {
@@ -25,7 +34,7 @@ function transact(db,table,method,key) {
 const $=id=>document.getElementById(id)
 
 const stamp=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
-const starsKey='hemora.starred'
+const starsKey=database+'.starred'
 const keyOf=item=>JSON.stringify(item.id)
 
 // Only the selected snapshot is read. The list uses existing compound keys.
