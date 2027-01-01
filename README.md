@@ -106,6 +106,21 @@ For static hosting, run `npm ci && npm run build:site` and publish `dist/` over 
 
 To rebuild the engine, install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and `wasm-ld`, then run `npm run build`. To run the tests, install Edge and put `ffmpeg` and `ffprobe` on your PATH, then run `npm test`.
 
+### Linux and macOS previews
+
+Build on x64 Linux or Apple Silicon macOS with Node 22.12 or later. From the repository root, run `npm ci`, then `npm ci --prefix desktop/electron` and `node desktop/electron/build.mjs`. Each package includes Electron, the offline editor and the WebAssembly engine.
+
+- **Linux** — Extract `desktop/Hemitone-linux-x64.tar.gz` into an empty directory. Run `./Hemitone` from that directory.
+- **macOS** — Extract `desktop/Hemitone-macOS-arm64.zip`. This development build is ad hoc signed. It has no Apple notarization and macOS may block downloaded copies.
+
+The desktop previews use separate local storage from the website. The desktop workflow launches each extracted package and tests audio generation, project persistence and MP3 encoding before uploading the archive.
+
+### Compatibility checks
+
+Run `npm test` for the browser suite, including keyboard focus, accessibility tree values and emulated touch gestures. The mobile test estimates RGBA storage for the background and waveform canvases only. Physical devices and screen readers need separate testing.
+
+Run `npm run test:pwa` with Chrome installed to install a temporary local app, verify an update across standalone launches and uninstall the test app. Run `npm run test:recording` for a simulated ten-second take. With headphones connected, `node tests/recording.mjs --real-mic` uses the default microphone and 2% app monitoring in a disposable Edge profile. It reports timing and peak level without exporting audio. A single short take includes recorder startup and codec padding, so it cannot establish long-term drift.
+
 ### Windows desktop preview
 
 On Windows x64, install the .NET 10 SDK and Microsoft Edge WebView2 Runtime. Run `npm ci` and `npm run build:windows`. Extract `desktop/Hemitone-win-x64.zip` and open `Hemitone.exe`. The ZIP includes the .NET runtime. The preview is unsigned.

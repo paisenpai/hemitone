@@ -162,18 +162,18 @@
 <label>Headphones <input id="listenGain" type="range" min="0" max="100" value="0"><output id="listenLevel">Off</output></label>
 <form method="dialog" class="buttons"><button type="button" id="silenceMic">Mute monitor</button><button class="primary">Done</button></form>
 </dialog>
-<dialog id="parameter">
+<dialog id="parameter" aria-labelledby="parameterTitle">
 <form>
-<h2></h2>
-<label><span></span><input type="number" id="amount" required></label>
+<h2 id="parameterTitle"></h2>
+<label><span></span><input type="number" id="amount" aria-describedby="bounds" required></label>
 <p id="bounds"></p>
 <div class="buttons"><button id="dismiss" type="button">Cancel</button><button class="primary" id="apply">Apply</button></div>
 </form>
 </dialog>
-<dialog id="details"><h2></h2><p></p><form method="dialog"><button>Close</button></form></dialog>
-<dialog id="settings">
+<dialog id="details" aria-labelledby="detailsTitle"><h2 id="detailsTitle"></h2><p></p><form method="dialog"><button>Close</button></form></dialog>
+<dialog id="settings" aria-labelledby="settingsTitle">
 <form>
-<h2>Export audio</h2>
+<h2 id="settingsTitle">Export audio</h2>
 <label>Source<select id="source"><option value="mix">Entire mix</option><option value="range">Time selection</option><option value="track">Selected track</option><option value="batch">Each track (ZIP)</option></select></label>
 <label>Format<select id="format"><option value="wav">WAV · PCM</option><option value="mp3">MP3</option><option value="flac">FLAC</option><option value="aiff">AIFF · PCM</option></select></label>
 <label>Sample rate<select id="rate"><option>44100</option><option>48000</option><option>32000</option></select></label>
@@ -183,7 +183,7 @@
 <div class="buttons"><button type="button" id="cancel">Cancel</button><button id="save" class="primary" data-i="export">Download</button></div>
 </form>
 </dialog>
-<dialog id="guide"><h2>Editor shortcuts</h2>
+<dialog id="guide" aria-labelledby="guideTitle"><h2 id="guideTitle">Editor shortcuts</h2>
 <p>Drag a header between tracks. Drag a waveform edge to trim or restore audio. The white dots control fades.</p>
 <pre>Ctrl S         Save a project copy
 Ctrl R         Repeat last effect

@@ -10,6 +10,10 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto('http://127.0.0.1:'+server.address().port)
   const session=await page.context().newCDPSession(page)
+  const canvasBytes=()=>page.evaluate(()=>Array.from(document.querySelectorAll('#silk,#tide,#undertow,.clip canvas'))
+    .reduce((bytes,canvas)=>bytes+canvas.width*canvas.height*4,0))
+  const home=await canvasBytes()
+  assert.ok(home<=1650000*4,'Home canvases exceed mobile pixel budget')
   const touch=(type,touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints})
   async function swipe(selector) {
     const rect=await page.locator(selector).boundingBox()
@@ -35,6 +39,24 @@ try {
   await page.tap('#fit')
   await swipe('.clip canvas')
   await page.waitForSelector('#selection')
+  await page.waitForTimeout(400)
+  await page.tap('#copy')
+  await page.locator('.track').nth(1).waitFor()
+  const timings=await page.evaluate(async()=>{
+    const zoom=document.querySelector('#zoom'),times=[]
+    for(let i=0;i<12;i++) {
+      await new Promise(resolve=>requestAnimationFrame(resolve))
+      const start=performance.now()
+      zoom.value=i%2?6:0
+      zoom.dispatchEvent(new Event('input'))
+      times.push(performance.now()-start)
+    }
+    return times.sort((a,b)=>a-b)
+  })
+  const editor=await canvasBytes()
+  assert.ok(editor<=2*4096*220*4,'Zoomed waveforms exceed mobile pixel budget')
+  console.log('Emulated mobile · estimated RGBA bytes and median synchronous zoom time',
+    {home,editor,ms:timings[6]})
   assert.deepEqual(errors,[])
   console.log('Touch recording, ruler scrolling and selection passed')
 } finally {await browser.close();server.close()}

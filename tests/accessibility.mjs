@@ -1,0 +1,31 @@
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+process.env.PORT='0'
+const {server}=await import('../serve.mjs')
+const browser=await chromium.launch({channel:process.env.BROWSER||'msedge'})
+try {
+  const page=await browser.newPage()
+  page.setDefaultTimeout(7000)
+  await page.goto('http://127.0.0.1:'+server.address().port)
+  const session=await page.context().newCDPSession(page)
+  const tree=async()=>(await session.send('Accessibility.getFullAXTree')).nodes.filter(n=>!n.ignored)
+  await page.locator('#menus').getByText('Generate').click()
+  await page.getByText('Tone · 440 Hz',{exact:true}).click()
+  assert.ok((await tree()).some(n=>n.role.value==='dialog' && n.name.value.includes('440')))
+  await page.click('#apply')
+  const handle=page.getByRole('slider',{name:/Move clip 1/})
+  await handle.press('ArrowRight')
+  assert.ok(await handle.evaluate(el=>el===document.activeElement))
+  const nodes=await tree()
+  const slider=nodes.find(n=>n.role.value==='slider' && n.name.value.startsWith('Move clip'))
+  assert.ok(Math.abs(slider.value.value-.1)<.00001)
+  assert.match(slider.description.value,/0.100 seconds/)
+  await handle.press('Home')
+  assert.equal(await handle.getAttribute('aria-valuenow'),'0')
+  const fade=page.getByRole('slider',{name:/Fade in 1/})
+  await fade.press('ArrowUp')
+  assert.match(await fade.getAttribute('aria-valuetext'),/duration 00:00:00.100/)
+  await page.click('#export')
+  assert.ok((await tree()).some(n=>n.role.value==='dialog' && n.name.value==='Export audio'))
+  console.log('Accessible dialog names, clip values, focus and keyboard editing passed')
+} finally {await browser.close();server.close()}

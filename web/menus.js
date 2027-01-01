@@ -111,6 +111,7 @@ export function menuBar(build) {
     button.setAttribute('aria-expanded','false')
     button.onclick=()=>anchor===button?close():open(button,label)
     button.onkeydown=e=>{
+      if(e.key.startsWith("Arrow")) e.stopPropagation()
       if(['ArrowUp','ArrowDown'].includes(e.key)) {
         e.preventDefault()
         open(button,label,e.key==='ArrowUp')

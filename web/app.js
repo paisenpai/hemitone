@@ -494,6 +494,8 @@ function draw() {
   tracks.forEach((t,i)=>{
     const row=document.createElement('div')
     row.className='row track'
+    row.setAttribute('role','group')
+    row.setAttribute('aria-label','Track '+(i+1)+' · '+t.name)
     row.style.setProperty('--tone',t.color)
     row.innerHTML='<div class="side"><div class="title"></div><div class="mix"><button>Mute</button><button>Solo</button></div><label><input type="range" min="0" max="200" step="1" aria-label="Track gain"><output></output></label><small></small></div><div class="lane"></div>'
     const get=s=>row.querySelector(s)
@@ -515,7 +517,7 @@ function draw() {
         control.setAttribute('aria-label',label+' '+(j+1)+' · '+t.name)
         control.onkeydown=e=>nudge(e,i,j,tool)
       }
-      paintClip(clip,c,t.color)
+      paintClip(clip,c,t,j)
       get('.lane').append(clip)
     })
     get('.side').onpointerdown=()=>{active=i;update()}
@@ -562,13 +564,37 @@ function anchor(c,tool) {
   if(tool==='fadeOut') return endOf(c)-(c.fadeOut||0)
   return tool==='right'?endOf(c):c.start
 }
-function paintClip(el,c,color) {
+function boundsFor(c,t,j) {
+  const lo=j?endOf(t.clips[j-1]):0
+  const hi=t.clips[j+1]?.start??Infinity
+  return {
+    move:[lo,Math.min(Math.max(3600,c.start),hi-c.length)],
+    left:[Math.max(lo,c.start-c.offset),endOf(c)-1/rate],
+    right:[c.start+1/rate,Math.min(hi,c.start+c.buffer.duration-c.offset)],
+    fadeIn:[c.start,endOf(c)-(c.fadeOut||0)],
+    fadeOut:[c.start+(c.fadeIn||0),endOf(c)]
+  }
+}
+function paintClip(el,c,t,j) {
   el.style.left=c.start*scale+'px'
   el.style.width=Math.max(3,c.length*scale)+'px'
   el.style.setProperty('--fade-in',100*(c.fadeIn||0)/c.length+'%')
   el.style.setProperty('--fade-out',100*(c.fadeOut||0)/c.length+'%')
   for(const tool of ['fadeIn','fadeOut']) el.querySelector('[data-tool='+tool+']').title=(tool==='fadeIn'?'Fade in':'Fade out')+' · '+formatTime(c[tool]||0)
-  waveform(el.querySelector('canvas'),c,color)
+  const limits=boundsFor(c,t,j)
+  for(const control of el.querySelectorAll('[data-tool]')) {
+    const tool=control.dataset.tool
+    const [min,max]=limits[tool]
+    const value=anchor(c,tool)
+    control.setAttribute('role','slider')
+    control.setAttribute('aria-valuemin',Math.min(min,value))
+    control.setAttribute('aria-valuemax',Math.max(max,value))
+    control.setAttribute('aria-valuenow',value)
+    control.setAttribute('aria-valuetext',formatTime(value)+(tool.startsWith('fade')?' · duration '+formatTime(c[tool]||0):''))
+    control.setAttribute('aria-description',value.toFixed(3)+' seconds.'+
+      (tool==='move'?' Left and right move in time. Up and down change tracks.':''))
+  }
+  waveform(el.querySelector('canvas'),c,t.color)
 }
 function adjust(track,j,original,tool,target) {
   const clips=track.clips.slice()
@@ -668,14 +694,15 @@ function nudge(e,i,j,tool) {
     document.querySelector('.track.active .selected .handle').focus()
     return
   }
-  if(!['ArrowLeft','ArrowRight'].includes(e.key)) return
+  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)) return
   e.preventDefault()
   e.stopPropagation()
   pause()
   checkpoint()
   const t=tracks[i],c=t.clips[j],x=anchor(c,tool)
-  const direction=e.key==='ArrowRight'?1:-1
-  const next=timing.snap?(direction===1?Math.floor(x/interval()+1e-8)+1:Math.ceil(x/interval()-1e-8)-1)*interval():x+direction*.1
+  const direction=['ArrowRight','ArrowUp'].includes(e.key)?1:-1
+  const [min,max]=boundsFor(c,t,j)[tool]
+  const next=e.key==='Home'?min:e.key==='End'?max:timing.snap?(direction===1?Math.floor(x/interval()+1e-8)+1:Math.ceil(x/interval()-1e-8)-1)*interval():x+direction*.1
   active=i
   t.selected=j
   range=null
@@ -728,7 +755,7 @@ function gesture(event,i) {
       if(!changed) checkpoint()
       const origin=anchor(original,tool)
       const c=adjust(t,j,original,tool,snapTime(origin+at-x))
-      paintClip(clip,c,t.color)
+      paintClip(clip,c,t,j)
     } else {
       const a=Math.min(snapTime(x),duration()),b=Math.min(snapTime(at),duration())
       cursor=Math.min(a,b)
