@@ -1,0 +1,10 @@
+{
+  "name": "hemitone",
+  "productName": "Hemitone",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs",
+  "devDependencies": {
+    "@electron/packager": "20.3.1"
+  }
+}

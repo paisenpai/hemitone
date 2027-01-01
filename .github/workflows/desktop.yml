@@ -1,0 +1,43 @@
+name: Desktop previews
+on:
+  push:
+    branches: ['test/desktop-preview']
+    paths: ['desktop/electron/**', 'web/**', 'tests/electron.mjs', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts && cd desktop/electron && npm ci --ignore-scripts
+      - run: node desktop/electron/build.mjs
+      - name: Launch the extracted preview
+        shell: bash
+        run: |
+          mkdir preview
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ditto -x -k desktop/Hemitone-macOS-arm64.zip preview
+            node tests/electron.mjs preview/Hemitone.app/Contents/MacOS/Hemitone
+          else
+            tar -xzf desktop/Hemitone-linux-x64.tar.gz -C preview
+            xvfb-run -a node tests/electron.mjs preview/Hemitone
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hemitone-${{ runner.os }}-${{ runner.arch }}
+          path: desktop/Hemitone-*
+          retention-days: 5
+          if-no-files-found: error
