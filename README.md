@@ -26,6 +26,8 @@ Open [127.0.0.1:4173](http://127.0.0.1:4173). The compiled engine is included. O
 | To | Do this |
 | --- | --- |
 | Place a recording | Drag the clip header. Turn on **Snap** to line it up with a beat or bar. |
+| Split a clip | Place the cursor inside the waveform and press **S**. Both clips stay on the same track. |
+| Adjust a clip boundary | Drag either waveform edge inward to trim or outward to restore audio. |
 | Cut a precise excerpt | Enter **Start** and **End** times, then press **T** to trim. |
 | Record a second take | Position the cursor and click the microphone. Click again to finish. |
 | Balance tracks | Adjust gain, mute or solo. Use **Tracks → Pan** to place a track left or right. |

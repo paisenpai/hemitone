@@ -29,6 +29,14 @@ const starsKey='hemora.starred'
 const keyOf=item=>JSON.stringify(item.id)
 
 // Only the selected snapshot is read. The list uses existing compound keys.
+function mapClips(tracks,convert) {
+  return tracks.map(track=>{
+    if(track.clips) return {...track,clips:track.clips.map(convert)}
+    // Older projects stored the only clip directly on the track.
+    const {buffer,peaks,offset,start,length,...settings}=track
+    return {...settings,start,length,selected:0,clips:[convert({buffer,peaks,offset,start,length})]}
+  })
+}
 function preview({tracks}) {
   const canvas=$('overview')
   const c=canvas.getContext('2d')
@@ -37,8 +45,8 @@ function preview({tracks}) {
   const duration=Math.max(...tracks.map(t=>t.start+t.length))
   const rows=tracks.slice(0,5)
   const lane=height/rows.length
-  rows.forEach((track,row)=>{
-    const {start,length,offset,peaks,color}=track
+  rows.forEach(({clips,color},row)=>clips.forEach(track=>{
+    const {start,length,offset,peaks}=track
     const center=(row+.5)*lane
     const step=peaks.length/track.sourceDuration
     c.fillStyle=color
@@ -51,7 +59,7 @@ function preview({tracks}) {
       const h=1+Math.min(1,Math.sqrt(peak))*lane*.43
       c.fillRect(x,center-h,2,h*2)
     }
-  })
+  }))
   const time=Math.floor(duration/60)+':'+String(Math.floor(duration%60)).padStart(2,'0')
   return tracks.length+' track'+(tracks.length===1?'':'s')+' · '+time
 }
@@ -102,7 +110,7 @@ export function projects(snapshot,load,pause,restore) {
         const data=await transact(db,'projects','get',item.id)
         if(token!==current) return
         if(!data) throw Error('Copy unavailable. Reopen Projects to refresh.')
-        $('summary').textContent=preview({tracks:data.tracks.map(t=>({...t,sourceDuration:data.sources[t.buffer].planes[0].length/data.sources[t.buffer].rate}))})
+        $('summary').textContent=preview({tracks:mapClips(data.tracks,t=>({...t,sourceDuration:data.sources[t.buffer].planes[0].length/data.sources[t.buffer].rate}))})
       } catch(e) {if(token===current) report(e)}
     },120)
   }
@@ -180,7 +188,7 @@ export function projects(snapshot,load,pause,restore) {
           planes.forEach((p,i)=>buffer.copyToChannel(p,i))
           return buffer
         })
-        restore({...data,tracks:data.tracks.map(t=>({...t,buffer:buffers[t.buffer]}))})
+        restore({...data,tracks:mapClips(data.tracks,t=>({...t,buffer:buffers[t.buffer]}))})
         lastSaved=snapshot()
       }
       close()
@@ -258,9 +266,9 @@ export function projects(snapshot,load,pause,restore) {
     try {
       db ??= await connect()
       const state=snapshot()
-      const unique=[...new Set(state.tracks.map(t=>t.buffer))]
+      const unique=[...new Set(state.tracks.flatMap(t=>t.clips.map(c=>c.buffer)))]
       const sources=unique.map(b=>({rate:b.sampleRate,planes:Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i))}))
-      const tracks=state.tracks.map(t=>({...t,buffer:unique.indexOf(t.buffer)}))
+      const tracks=mapClips(state.tracks,t=>({...t,buffer:unique.indexOf(t.buffer)}))
       const created=Date.now()
       await transact(db,'projects','add',{...state,name,sources,tracks,created})
       $('name').value=name

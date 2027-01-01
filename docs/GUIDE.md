@@ -8,10 +8,10 @@ Install Node 22. From the repository root run `npm ci`, then `npm start` and ope
 ## Edit
 - Import one or many files. Each gets a waveform on its own track. The first drop starts at zero. Drop more files onto the open timeline to place them at the pointer time. The Import button always adds tracks at zero.
 - Drag the colored clip header to move it. Focus the header and press an arrow key to nudge by 100 ms. Click the waveform to seek or drag across it to select time. Use Space for playback and F to fit. The keyboard icon lists shortcuts.
-- Split creates another track. Trim retains the selected interval at its timeline position. Delete cuts a gap or removes the active track when there is no selection. Duplicate creates a simultaneous copy. Effects apply to the selection on the active track or the entire clip. Undo retains up to 30 steps.
+- Press S to split a clip in place. Drag a waveform edge to trim or reveal source audio. Left and right arrow keys adjust a focused edge by 100 ms or one grid step. Clips stop at their neighbors. Trim retains the selected interval at its timeline position. Delete cuts a gap or removes the active clip when there is no selection. Removing the last clip removes its track. Duplicate creates a simultaneous copy. Effects and analysis target one clip at a time. Undo retains up to 30 steps.
 - Use the microphone button to record at the cursor, then click again to finish. Recording stops automatically after about 9 minutes 55 seconds. Browser support varies.
 - Use the folder icon to save a named project copy or reopen one. Saves are manual and local to this browser and origin. Clearing site data or eviction can remove them. Older Hemora saved files on this origin are available here. Project changes leave originals alone.
-- Export the mix, a time selection, or the active clip. Track-only export omits leading timeline space and ignores mute and solo. Gain and master volume still apply. See [formats and limits](CODECS.md).
+- Export the mix, a time selection, or the active track. Track-only export omits leading timeline space and ignores mute and solo. Gain and master volume still apply. See [formats and limits](CODECS.md).
 
 ## Development
 The compiled web/engine.wasm is included. To rebuild install [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) and wasm-ld. Keep the Blood bin and share directories together. Add bin to PATH and set BLOOD_WASM_LD if the linker is outside PATH. Run `npm run build` with access to the pinned FLAC package or its cache.
@@ -24,7 +24,7 @@ See [architecture](ARCHITECTURE.md), [initial feasibility](FEASIBILITY.md), [mil
 
 Use the Effect menu or the toolbar shortcut. Pick a category, then a command. Arrow keys navigate menus, Escape backs out. Ctrl/Cmd+R repeats the last successful effect with the same settings while editing. Ctrl/Cmd+Z restores the prior edit.
 
-The 21 built-in effects work on the active clip or its intersection with a time selection. Echo and reverb end at the selected boundary. Change Speed and Pitch resamples the selected audio, shifting the remainder of that clip. Other tracks retain their timeline positions. Pitch and tempo cannot be adjusted independently. Analyze provides peak, RMS and full-scale sample count. Generate adds a 440 Hz tone, a 100 Hz–8 kHz chirp, white noise or silence on a new track.
+The 21 built-in effects work on the active clip or its intersection with a time selection. Echo and reverb end at the selected boundary. Change Speed and Pitch resamples the selected audio, shifting the remainder of that clip and subsequent clips on the same track. Other tracks retain their timeline positions. Pitch and tempo cannot be adjusted independently. Analyze provides peak, RMS and full-scale sample count. Generate adds a 440 Hz tone, a 100 Hz–8 kHz chirp, white noise or silence on a new track.
 
 Projects supports keyboard, wheel and swipe navigation. Use left/right to change collections and up/down to choose a save. Press Enter to open. Ctrl/Cmd+S saves a new copy. Starred references live in localStorage and project data remains in IndexedDB.
 

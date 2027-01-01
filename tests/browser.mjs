@@ -145,8 +145,23 @@ try {
   await page.click('#undo')
   await page.click('#redo')
   await page.click('#undo')
+  const uncut=await download('wav','track','44100','2')
   await page.click('#split')
-  assert.equal(await page.locator('.track').count(),2)
+  assert.equal(await page.locator('.track').count(),1)
+  assert.equal(await page.locator('.clip').count(),2)
+  const cut=await download('wav','track','44100','2')
+  assert.ok(uncut.equals(cut),'split preserves PCM')
+  const right='.clip:first-child [data-tool=right]'
+  await drag(right,.5,-6)
+  const gap=await download('wav','track','44100','2')
+  assert.ok(!uncut.equals(gap))
+  await drag(right,.5,10)
+  assert.ok(uncut.equals(await download('wav','track','44100','2')))
+  await page.click('#undo')
+  await page.click('#undo')
+  await page.press('.clip:last-child [data-tool=left]','ArrowRight')
+  assert.ok(!uncut.equals(await download('wav','track','44100','2')))
+  await page.click('#undo')
   await page.click('#undo')
   await page.setInputFiles('#files',file)
   await page.locator('.track').nth(1).waitFor()
@@ -156,6 +171,13 @@ try {
   const mixed=await download('flac','mix','44100','2')
   assert.ok(Math.abs(mixed.length/88200-3.9)<.03)
   assert.ok(mixed.subarray(0,60000).every(v=>!v))
+  await drag('.clip canvas',.35,.55)
+  await page.click('#split')
+  await page.press('.clip:first-child [data-tool=right] >> nth=0','ArrowLeft')
+  assert.equal(await page.locator('.clip').count(),3)
+  await page.screenshot({path:dir+'clips.png'})
+  const edited=await download('wav','mix','44100','2')
+  assert.ok(!edited.equals(mixed))
   await page.setViewportSize({width:375,height:740})
   await page.screenshot({path:dir+'mobile.png'})
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=375))
@@ -170,10 +192,31 @@ try {
   await page.fill('#title','Mix test')
   await page.click('#store')
   await page.getByText('Saved locally.').waitFor()
+  // Exercise both formats in one saved project. The second lane uses the old flat shape.
+  await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open('hemora',2)
+    request.onsuccess=()=>{
+      const db=request.result
+      const tx=db.transaction('projects','readwrite')
+      const store=tx.objectStore('projects')
+      const first=store.openCursor()
+      first.onsuccess=()=>{
+        const item=first.result,project=item.value
+        const {clips,selected,...track}=project.tracks[1]
+        project.tracks[1]={...track,...clips[0]}
+        item.update(project)
+      }
+      tx.oncomplete=()=>{db.close();resolve()}
+      tx.onabort=()=>reject(tx.error)
+    }
+    request.onerror=()=>reject(request.error)
+  }))
   await page.reload()
   await page.click('#projects')
   await page.locator('#saved strong',{hasText:'Mix test'}).click()
   await page.locator('.track').nth(1).waitFor()
+  assert.equal(await page.locator('.clip').count(),3)
+  assert.ok(edited.equals(await download('wav','mix','44100','2')))
   assert.equal(await page.inputValue('#name'),'Mix test')
   assert.equal(await page.inputValue('#bpm'),'60')
   assert.equal(await page.inputValue('#beats'),'3')

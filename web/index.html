@@ -34,7 +34,7 @@
 <button id="split" data-i="split" title="Split at cursor (S)"></button>
 <button id="trim" data-i="trim" title="Trim to selection (T)"></button>
 <button id="copy" data-i="copy" title="Duplicate track (Ctrl+D)"></button>
-<button id="remove" data-i="remove" title="Delete selection or track (Delete)"></button>
+<button id="remove" data-i="remove" title="Delete selection or clip (Delete)"></button>
 <button id="effects" data-i="fx" title="Effects"  aria-haspopup="menu" aria-controls="fx" disabled><span>Effects</span></button>
 </div>
 <div class="group zoom">
@@ -157,7 +157,7 @@
 </form>
 </dialog>
 <dialog id="guide"><h2>Editor shortcuts</h2>
-<p>Drag a clip header to move it. Drag across a waveform to select time. Split creates a separate track. Delete leaves a gap.</p>
+<p>Drag a clip header to move it. Drag across a waveform to select time. Drag either edge to trim or restore audio. Split keeps both clips on the same track. Delete leaves a gap.</p>
 <pre>Ctrl S         Save a project copy
 Ctrl R         Repeat last effect
 Ctrl A         Select entire project
@@ -165,7 +165,7 @@ Space          Play / pause
 Home / End     Jump to edge
 ← / →          Seek one second
 S / T          Split / trim
-Delete         Cut range or remove track
+Delete         Cut range or remove clip
 Ctrl D         Duplicate track
 Ctrl Z         Undo
 Ctrl Shift Z   Redo

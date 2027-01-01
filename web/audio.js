@@ -24,22 +24,24 @@ export function schedule(ctx,tracks,from,to,master,speed=1) {
   const when = ctx.currentTime
   for (const t of tracks) {
     if (t.mute || (solo && !t.solo)) continue
-    const start = Math.max(from,t.start)
-    const end = Math.min(to,t.start+t.length)
-    if (end<=start) continue
-    const src = ctx.createBufferSource()
-    src.buffer = t.buffer
-    src.playbackRate.value=speed
-    const gain = ctx.createGain()
-    gain.gain.value = master*t.gain
-    if(t.pan) {
-      const pan=ctx.createStereoPanner()
-      pan.pan.value=t.pan
-      src.connect(pan).connect(gain)
-    } else src.connect(gain)
-    gain.connect(ctx.destination)
-    src.start(when+(start-from)/speed,t.offset+start-t.start,end-start)
-    sources.push({src,gain,t})
+    for(const clip of t.clips) {
+      const start = Math.max(from,clip.start)
+      const end = Math.min(to,clip.start+clip.length)
+      if (end<=start) continue
+      const src = ctx.createBufferSource()
+      src.buffer = clip.buffer
+      src.playbackRate.value=speed
+      const gain = ctx.createGain()
+      gain.gain.value = master*t.gain
+      if(t.pan) {
+        const pan=ctx.createStereoPanner()
+        pan.pan.value=t.pan
+        src.connect(pan).connect(gain)
+      } else src.connect(gain)
+      gain.connect(ctx.destination)
+      src.start(when+(start-from)/speed,clip.offset+start-clip.start,end-start)
+      sources.push({src,gain,t})
+    }
   }
   return {when,sources}
 }

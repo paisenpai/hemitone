@@ -156,7 +156,7 @@ function paintCursor() {
   $('cursor').style.left=cursor*scale+'px'
   $('time').value=formatTime(cursor)
   const t=tracks[active]
-  $('split').disabled=!t || cursor<=t.start || cursor>=t.start+t.length
+  $('split').disabled=!t || splitIndex(t)<0
 }
 function update() {
   const t=tracks[active]
@@ -166,7 +166,7 @@ function update() {
     $('selection').style.width=(range[1]-range[0])*scale+'px'
   }
   syncSelection()
-  $('trim').disabled=!t || !range || range[0]>=t.start+t.length || range[1]<=t.start
+  $('trim').disabled=!t || !range || !t.clips.some(c=>intersects(c,range))
   $('undo').disabled=!past.length
   $('redo').disabled=!future.length
   for(const id of ['copy','remove','play','stop','end','start','export','fit']) $(id).disabled=!tracks.length
@@ -174,7 +174,10 @@ function update() {
   $('empty').hidden=!!tracks.length
   $('count').textContent=tracks.length
   $('duration').textContent='Duration '+clock(duration())
-  document.querySelectorAll('.track').forEach((row,i)=>row.classList.toggle('active',active===i))
+  document.querySelectorAll('.track').forEach((row,i)=>{
+    row.classList.toggle('active',active===i)
+    row.querySelectorAll('.clip').forEach((el,j)=>el.classList.toggle('selected',j===tracks[i].selected))
+  })
   paintCursor()
 }
 function pause() {
@@ -239,7 +242,28 @@ $('speed').oninput=()=>{
 }
 $('normal').onclick=()=>{$('speed').value=1;$('speed').oninput()}
 
-function waveform(canvas,t) {
+// History shares immutable clip arrays until an edit replaces one.
+const endOf=c=>c.start+c.length
+const frame=x=>Math.round(x*rate)/rate
+const intersects=(c,[a,b])=>frame(a-c.start)<c.length-.5/rate && frame(b-c.start)>0
+function setClips(track,clips) {
+  track.clips=clips
+  track.start=clips[0].start
+  track.length=endOf(clips.at(-1))-track.start
+  track.selected=Math.min(track.selected??0,clips.length-1)
+}
+function shiftTrack(track,start) {
+  setClips(track,track.clips.map(c=>({...c,start:start+(c.start-track.start)})))
+}
+function newTrack(name,buffer,peaks,start) {
+  const t={name,gain:1,mute:false,solo:false,color:colors[serial++%colors.length]}
+  setClips(t,[{buffer,peaks,start,offset:0,length:buffer.duration}])
+  return t
+}
+function splitIndex(t) {
+  return t.clips.findIndex(c=>frame(cursor-c.start)>0 && frame(cursor-c.start)<c.length-.5/rate)
+}
+function waveform(canvas,t,color) {
   const w=canvas.width=Math.min(12000,Math.max(1,Math.ceil(t.length*scale*2)))
   canvas.height=220
   const c=canvas.getContext('2d')
@@ -250,7 +274,7 @@ function waveform(canvas,t) {
     let peak=0
     for(let j=Math.floor(lo);j<hi && j<t.peaks.length;j++) peak=Math.max(peak,t.peaks[j])
     const h=Math.min(106,peak*104)
-    c.fillStyle=showClipping && peak>=1?'#ffdb48':t.color
+    c.fillStyle=showClipping && peak>=1?'#ffdb48':color
     c.fillRect(x,109-h,1,2*h+2)
   }
 }
@@ -285,17 +309,27 @@ function draw() {
     const row=document.createElement('div')
     row.className='row track'
     row.style.setProperty('--tone',t.color)
-    row.innerHTML='<div class="side"><div class="title"></div><div class="mix"><button>Mute</button><button>Solo</button></div><label><input type="range" min="0" max="200" step="1" aria-label="Track gain"><output></output></label><small></small></div><div class="lane"><div class="clip"><div class="handle" tabindex="0"></div><canvas></canvas></div></div>'
+    row.innerHTML='<div class="side"><div class="title"></div><div class="mix"><button>Mute</button><button>Solo</button></div><label><input type="range" min="0" max="200" step="1" aria-label="Track gain"><output></output></label><small></small></div><div class="lane"></div>'
     const get=s=>row.querySelector(s)
-    const clip=get('.clip')
     get('.title').textContent=pad(i+1)+'  '+t.name
     get('.title').title=t.name
-    get('.handle').textContent='⠿  '+t.name
-    get('.handle').title='Drag to move · Arrow keys to nudge'
-    get('small').textContent=(t.buffer.numberOfChannels===1?'Mono':'Stereo')+' · '+clock(t.length).slice(0,5)+(t.pan<0?' · L':t.pan>0?' · R':'')
-    clip.style.left=t.start*scale+'px'
-    clip.style.width=Math.max(3,t.length*scale)+'px'
-    waveform(get('canvas'),t)
+    get('small').textContent=(t.clips[0].buffer.numberOfChannels===1?'Mono':'Stereo')+' · '+clock(t.length).slice(0,5)+(t.pan<0?' · L':t.pan>0?' · R':'')
+    t.clips.forEach((c,j)=>{
+      const clip=document.createElement('div')
+      clip.className='clip'
+      clip.dataset.index=j
+      clip.innerHTML='<div class="handle" tabindex="0" data-tool="move"></div><canvas></canvas><span class="edge" data-tool="left" tabindex="0"></span><span class="edge" data-tool="right" tabindex="0"></span>'
+      clip.querySelector('.handle').textContent='⠿  '+t.name
+      for(const control of clip.querySelectorAll('[data-tool]')) {
+        const tool=control.dataset.tool
+        const label=tool==='move'?'Move clip':'Trim '+tool+' edge'
+        control.title=label+' · Drag or use arrow keys'
+        control.setAttribute('aria-label',label+' '+(j+1)+' · '+t.name)
+        control.onkeydown=e=>nudge(e,i,j,tool)
+      }
+      paintClip(clip,c,t.color)
+      get('.lane').append(clip)
+    })
     get('.side').onpointerdown=()=>{active=i;update()}
     row.querySelectorAll('.mix button').forEach((button,j)=>{
       const key=j?'solo':'mute'
@@ -320,22 +354,7 @@ function draw() {
       levels()
       update()
     }
-    get('.handle').onkeydown=e=>{
-      if(!['ArrowLeft','ArrowRight'].includes(e.key)) return
-      e.preventDefault()
-      e.stopPropagation()
-      pause()
-      checkpoint()
-      const direction=e.key==='ArrowRight'?1:-1
-      const next=timing.snap?(direction===1?Math.floor(t.start/interval()+1e-8)+1:Math.ceil(t.start/interval()-1e-8)-1)*interval():t.start+direction*.1
-      t.start=clamp(next,0,3600)
-      cursor=t.start
-      active=i
-      range=null
-      draw()
-      document.querySelectorAll('.handle')[i].focus()
-    }
-    get('.lane').onpointerdown=e=>gesture(e,i,clip)
+    get('.lane').onpointerdown=e=>gesture(e,i)
     $('tracks').append(row)
   })
   update()
@@ -343,26 +362,72 @@ function draw() {
 function position(event) {
   return Math.max(0,(event.clientX-$('ticks').getBoundingClientRect().left)/scale)
 }
-function gesture(event,i,clip) {
+function paintClip(el,c,color) {
+  el.style.left=c.start*scale+'px'
+  el.style.width=Math.max(3,c.length*scale)+'px'
+  waveform(el.querySelector('canvas'),c,color)
+}
+function adjust(track,j,original,tool,target) {
+  const clips=track.clips.slice()
+  const lo=j?endOf(clips[j-1]):0
+  const hi=clips[j+1]?.start??Infinity
+  const c={...original}
+  // Bound the edit by adjacent clips and the original source, keeping one sample.
+  if(tool==='left') {
+    const delta=clamp(Math.round((target-c.start)*rate),
+      Math.max(-Math.round(c.offset*rate),Math.ceil((lo-c.start)*rate-1e-6)),Math.round(c.length*rate)-1)/rate
+    c.start+=delta
+    c.offset+=delta
+    c.length-=delta
+  } else if(tool==='right') {
+    c.length=clamp(Math.round((target-c.start)*rate),1,
+      Math.min(c.buffer.length-Math.round(c.offset*rate),Math.floor((hi-c.start)*rate+1e-6)))/rate
+  } else c.start=clamp(target,lo,Math.max(lo,Math.min(Math.max(3600,c.start),hi-c.length)))
+  clips[j]=c
+  setClips(track,clips)
+  cursor=tool==='right'?endOf(c):c.start
+  return c
+}
+function nudge(e,i,j,tool) {
+  if(!['ArrowLeft','ArrowRight'].includes(e.key)) return
+  e.preventDefault()
+  e.stopPropagation()
+  pause()
+  checkpoint()
+  const t=tracks[i],c=t.clips[j],x=tool==='right'?endOf(c):c.start
+  const direction=e.key==='ArrowRight'?1:-1
+  const next=timing.snap?(direction===1?Math.floor(x/interval()+1e-8)+1:Math.ceil(x/interval()-1e-8)-1)*interval():x+direction*.1
+  active=i
+  t.selected=j
+  range=null
+  adjust(t,j,c,tool,next)
+  draw()
+  document.querySelector('.track.active .selected [data-tool="'+tool+'"]').focus()
+}
+function gesture(event,i) {
   if(event.button!==0 || !tracks.length || !event.isPrimary) return
   pause()
   const el=event.currentTarget
   el.setPointerCapture(event.pointerId)
-  const t=tracks[i], moving=event.target.classList.contains('handle')
-  const x=position(event), original=t.start
+  const t=tracks[i],clip=event.target.closest('.clip'),tool=event.target.dataset.tool
+  const x=position(event)
+  const j=clip?Number(clip.dataset.index):t.clips.findIndex(c=>x>=c.start && x<endOf(c))
+  const original=t.clips[j]
   let changed=false
   active=i
+  if(j>=0) t.selected=j
   range=null
   cursor=Math.min(snapTime(x),duration())
   update()
   el.onpointermove=e=>{
     const at=position(e)
     if(!changed && Math.abs(at-x)*scale<3) return
-    if(moving) {
+    if(tool) {
       if(!changed) checkpoint()
-      t.start=clamp(snapTime(original+at-x),0,3600)
-      clip.style.left=t.start*scale+'px'
-      cursor=t.start
+      const origin=tool==='right'?endOf(original):original.start
+      const c=adjust(t,j,original,tool,snapTime(origin+at-x))
+      if(tool==='move') clip.style.left=c.start*scale+'px'
+      else paintClip(clip,c,t.color)
     } else {
       const a=Math.min(snapTime(x),duration()),b=Math.min(snapTime(at),duration())
       cursor=Math.min(a,b)
@@ -373,7 +438,7 @@ function gesture(event,i,clip) {
   }
   el.onlostpointercapture=()=>{
     el.onpointermove=null
-    if(moving && changed) draw()
+    if(tool && changed) draw()
   }
 }
 $('ticks').onpointerdown=e=>gesture(e,active)
@@ -386,22 +451,34 @@ new ResizeObserver(draw).observe($('scroll'))
 function edit(action) {
   pause()
   const t=tracks[active]
-  const end=t.start+t.length
-  const [left,right]=range || [cursor,cursor]
-  const a=Math.max(left,t.start), b=Math.min(right,end)
-  if(action==='remove' && range && b<=a) return hint('The selection misses this track.')
+  if(range && action==='remove' && !t.clips.some(c=>intersects(c,range))) return hint('The selection misses this track.')
   checkpoint()
-  const part=(start,finish)=>({...t,start,offset:t.offset+start-t.start,length:finish-start})
-  let parts=[]
-  if(action==='copy') parts=[t,{...t,name:t.name+' copy',color:colors[serial++%colors.length]}]
-  else if(action==='trim') parts=[part(a,b)]
-  else if(action==='split') parts=[part(t.start,cursor),part(cursor,end)]
-  else if(range) {
-    if(a>t.start) parts.push(part(t.start,a))
-    if(b<end) parts.push(part(b,end))
+  if(action==='copy') {
+    tracks.splice(active+1,0,{...t,name:t.name+' copy',color:colors[serial++%colors.length]})
+    active++
+  } else {
+    const split=splitIndex(t)
+    const clips=t.clips.flatMap((c,j)=>{
+      const part=(a,b)=>({...c,start:c.start+a,offset:c.offset+a,length:b-a})
+      if(action==='split') {
+        if(j!==split) return [c]
+        const cut=frame(cursor-c.start)
+        return [part(0,cut),part(cut,c.length)]
+      }
+      if(!range) return j===t.selected?[]:[c]
+      const [a,b]=range.map(x=>clamp(frame(x-c.start),0,frame(c.length)))
+      if(action==='trim') return b>a? [part(a,b)]:[]
+      if(b<=a) return [c]
+      return [a>0 && part(0,a),b<frame(c.length) && part(b,c.length)].filter(Boolean)
+    })
+    if(clips.length) {
+      setClips(t,clips)
+      if(action==='split') t.selected=split+1
+    } else {
+      tracks.splice(active,1)
+      active=clamp(active,0,Math.max(0,tracks.length-1))
+    }
   }
-  tracks.splice(active,1,...parts)
-  active=clamp(active+Math.max(0,parts.length-1),0,Math.max(0,tracks.length-1))
   range=null
   cursor=Math.min(cursor,duration())
   hint('Ready')
@@ -424,8 +501,7 @@ async function load(files,at=0) {
       const buffer=await decoder.decodeAudioData(await file.arrayBuffer())
       if(buffer.numberOfChannels>2 || buffer.duration>600) throw Error('Use mono or stereo up to 10 minutes')
       const peaks=await processBuffer(buffer,'peaks')
-      newTracks.push({name:file.name,buffer,peaks,start:at,offset:0,length:buffer.duration,
-        gain:1,mute:false,solo:false,color:colors[serial++%colors.length]})
+      newTracks.push(newTrack(file.name,buffer,peaks,at))
     } catch(error) {failed.push(file.name+' — '+error.message)}
   }
   if(newTracks.length) {
@@ -793,8 +869,11 @@ async function changeSpeed(buffer,from,to,speed) {
 
 async function applyEffect(action) {
   const {name,mode,value}=action
-  const t=tracks[active]
-  if(!t || applying) return
+  const track=tracks[active]
+  if(!track || applying) return
+  const targets=range?track.clips.filter(c=>intersects(c,range)):[track.clips[track.selected]]
+  if(targets.length!==1) return hint('Select audio within one clip.')
+  const t=targets[0],j=track.clips.indexOf(t)
   pause()
   const selection=range
   const offset=Math.round(t.offset*rate)
@@ -816,15 +895,21 @@ async function applyEffect(action) {
       if(mode==='analyze') {
         const db=x=>x?(20*Math.log10(x)).toFixed(2)+' dBFS':'−∞ dBFS'
         hint('Ready')
-        return details('Audio statistics',[t.name,'Duration  '+clock((to-from)/rate),'Peak  '+db(result.peak),'RMS  '+db(result.rms),'Samples at or above full scale  '+result.clipped].join('\n'))
+        return details('Audio statistics',[track.name,'Duration  '+clock((to-from)/rate),'Peak  '+db(result.peak),'RMS  '+db(result.rms),'Samples at or above full scale  '+result.clipped].join('\n'))
       }
       result.planes.forEach((plane,i)=>buffer.copyToChannel(plane,i))
       peaks=result.peaks
     }
-    if(!tracks.includes(t)) return hint('Track changed. Effect canceled.')
+    if(!tracks.includes(track) || track.clips[j]!==t) return hint('Track changed. Effect canceled.')
     pause()
     checkpoint()
-    Object.assign(t,{buffer,peaks,offset:0,length:buffer.duration})
+    const delta=buffer.duration-t.length
+    const clips=track.clips.slice()
+    clips[j]={...t,buffer,peaks,offset:0,length:buffer.duration}
+    if(mode===20 && delta) {
+      for(let k=j+1;k<clips.length;k++) clips[k]={...clips[k],start:clips[k].start+delta}
+    }
+    setClips(track,clips)
     if(mode===20) {
       if(selection && selection===range) range=[t.start+from/rate,t.start+(to+buffer.length-length)/rate]
       cursor=Math.min(cursor,duration())
@@ -876,8 +961,7 @@ function changeTracks(change) {
 let creating=false
 function addBuffer(buffer,peaks,name,start) {
   active=tracks.length
-  tracks.push({name,buffer,peaks,start,offset:0,length:buffer.duration,
-    gain:1,mute:false,solo:false,color:colors[serial++%colors.length]})
+  tracks.push(newTrack(name,buffer,peaks,start))
   cursor=start
   range=null
 }
@@ -942,7 +1026,7 @@ menuBar(()=>{
     active=tracks.indexOf(track)
   },tracks.length<2)
   const align=(label,position)=>change(label,()=>{
-    track.start=position
+    shiftTrack(track,position)
     cursor=position
     range=null
   })
@@ -1011,10 +1095,10 @@ menuBar(()=>{
       group('Pan',[pan('Left',-1),pan('Center',0),pan('Right',1)]),null,
       group('Align Tracks',[
         align('Start to Zero',0),align('Start to Cursor',cursor),
-        change('Align All to Zero',()=>tracks.forEach(t=>{t.start=0})),
+        change('Align All to Zero',()=>tracks.forEach(t=>shiftTrack(t,0))),
         change('Align End to End',()=>{
           let start=0
-          for(const t of tracks) {t.start=start;start+=t.length}
+          for(const t of tracks) {shiftTrack(t,start);start+=t.length}
           range=null
         },tracks.length<2 || tracks.reduce((sum,t)=>sum+t.length,0)>3600)
       ]),

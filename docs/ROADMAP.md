@@ -9,8 +9,10 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 
 - Verify timing, panning, mixdown, generators and 21 effects including undo. Check project save and restore, selection snapping and playback speed independent of export.
 
+- Split clips on the same track, trim and restore edges, compare exported samples and reopen mixed legacy and multi-clip projects.
+
 ## Remaining work
 - Validate physical touch, microphones, headphone monitoring, keyboard accessibility, Firefox, Safari and storage quota failures.
-- Consider multiple clips per lane, edge trimming, metering and additional DSP. Verify synchronization across long recordings.
+- Consider moving clips between tracks, metering and additional DSP. Verify synchronization across long recordings.
 - Bound memory per project. Add cancellable streaming and batch output with independent format checks.
 - Test installation, offline reload, cache upgrades and native Blood host integration before packaging.

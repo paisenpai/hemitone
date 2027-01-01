@@ -1,7 +1,7 @@
 # Editor architecture
 
 ## Timeline
-web/app.js manages the timeline and controls. Each row holds one clip with a source AudioBuffer, 8,192 peak bins, timeline start, source offset, length, gain and mute/solo flags. Track times are seconds. The editing rate is 44.1 kHz. Drawing bins are independent of the rendering source. Zooming does not decode again.
+web/app.js manages the timeline and controls. A track owns gain, pan, mute, solo and an ordered array of non-overlapping clips. Each clip has a source AudioBuffer, 8,192 peak bins, timeline start, source offset and length. Track bounds span the first through last clip, including gaps. Track times are seconds. The editing rate is 44.1 kHz. Drawing bins are independent of the rendering source. Zooming does not decode again.
 
 Move, trim, split and duplicate change references. Undo snapshots share immutable source audio. Effects copy just the active clip and produce a new buffer. Project storage in web/projects.js uses IndexedDB hemora version 2. The projects store indexes snapshots by timestamp and name, storing each shared source once per save. The older files store remains readable. Project copies include source material outside trimmed ranges. Export a rendered file to share only the audible edit.
 
