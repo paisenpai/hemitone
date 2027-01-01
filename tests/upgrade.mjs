@@ -14,13 +14,31 @@ const server=createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':types[file],'Cache-Control':'no-store'}).end(data)
 })
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
-const browser=await chromium.launch({channel:process.env.BROWSER||'msedge'})
+const install=process.argv.includes('--install')
+const context=await chromium.launchPersistentContext('',{viewport:null,channel:process.env.BROWSER||(install?'chrome':'msedge')})
+const url='http://127.0.0.1:'+server.address().port
+const manifestId=url+'/'
+let cdp,installed=false
+async function launch() {
+  const ready=context.waitForEvent('page',{timeout:10000})
+  await cdp.send('PWA.launch',{manifestId})
+  const page=await ready
+  await page.waitForSelector('#menus button',{timeout:10000})
+  assert.ok(await page.evaluate(()=>matchMedia('(display-mode: standalone)').matches))
+  return page
+}
 try {
-  const url='http://127.0.0.1:'+server.address().port
-  const context=await browser.newContext()
-  const page=await context.newPage()
+  let page=await context.newPage()
   await page.goto(url)
   await page.waitForFunction(()=>navigator.serviceWorker.controller)
+  if(install) {
+    cdp=await context.browser().newBrowserCDPSession()
+    await cdp.send('PWA.install',{manifestId,installUrlOrBundleUrl:manifestId})
+    installed=true
+    await page.close()
+    await cdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'})
+    page=await launch()
+  }
   await page.locator('#menus').getByText('Generate').click()
   await page.getByText('Tone · 440 Hz',{exact:true}).click()
   await page.click('#apply')
@@ -38,8 +56,13 @@ try {
   await next.goto(url+'/style.css')
   await next.waitForFunction(async()=>!(await caches.keys()).includes('hemitone-shell-1'))
   await context.setOffline(true)
-  await next.goto(url)
-  assert.equal(await version(next),'2')
-  assert.equal(await next.isVisible('#upgrade'),false)
+  await next.close()
+  const reopened=install?await launch():await context.newPage()
+  if(!install) await reopened.goto(url)
+  assert.equal(await version(reopened),'2')
+  assert.equal(await reopened.isVisible('#upgrade'),false)
   console.log('Open editor retained old worker. Offline reopen used new worker.')
-} finally {await browser.close();server.close()}
+} finally {
+  try {if(installed) await cdp.send('PWA.uninstall',{manifestId})}
+  finally {await context.close();server.close()}
+}
