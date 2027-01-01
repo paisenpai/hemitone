@@ -119,7 +119,7 @@ The desktop previews use separate local storage from the website. The desktop wo
 
 Run `npm test` for the browser suite, including keyboard focus, accessibility tree values and emulated touch gestures. The mobile test estimates RGBA storage for the background and waveform canvases only. Physical devices and screen readers need separate testing.
 
-Run `npm run test:pwa` with Chrome installed to install a temporary local app, verify an update across standalone launches and uninstall the test app. Run `npm run test:recording` for a simulated ten-second take. With headphones connected, `node tests/recording.mjs --real-mic` uses the default microphone and 2% app monitoring in a disposable Edge profile. It reports timing and peak level without exporting audio. A single short take includes recorder startup and codec padding, so it cannot establish long-term drift.
+Run `npm run test:pwa` with Chrome installed to install a temporary local app, verify an update across standalone launches and uninstall the test app. Run `npm run test:recording` for a simulated ten-second take. With headphones connected, `node tests/recording.mjs --real-mic` uses the default microphone and 2% app monitoring in a disposable Edge profile. It reports timing and peak level without exporting audio. A single short take includes recorder startup and codec padding, so it cannot establish long-term drift. Run `npm run test:drift` to compare 12 synthetic markers over 55 seconds without using the microphone. This checks recorder and decoder timing independently of physical audio hardware.
 
 ### Windows desktop preview
 

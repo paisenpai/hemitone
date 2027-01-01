@@ -48,17 +48,30 @@ try {
   await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
   await page.waitForSelector('#upgrade',{timeout:8000})
   const version=tab=>tab.evaluate(async()=>(await (await fetch('./worker.js')).text()).slice(-1))
+  const versions=tab=>tab.evaluate(async()=>Promise.all((await caches.keys()).map(async key=>{
+    const response=await (await caches.open(key)).match('/worker.js')
+    return [key,(await response?.text())?.slice(-1)]
+  })))
+  console.log('Staged',await versions(page))
   assert.equal(await version(page),'1')
   assert.equal(await page.inputValue('#name'),'Unsaved take')
   await page.click('#upgrade button')
   await page.close()
-  const next=await context.newPage()
-  await next.goto(url+'/style.css')
-  await next.waitForFunction(async()=>!(await caches.keys()).includes('hemitone-shell-1'))
+  // A page under the app scope can keep the old controller alive. Inspect
+  // cache storage directly from the worker while there are no open clients.
+  let active=false
+  for(let i=0;i<100 && !active;i++){
+    await new Promise(resolve=>setTimeout(resolve,100))
+    for(const worker of context.serviceWorkers()){
+      const keys=await worker.evaluate(()=>caches.keys()).catch(()=>[])
+      if(keys.includes('hemitone-shell-2') && !keys.includes('hemitone-shell-1')) active=true
+    }
+  }
+  assert.ok(active,'The staged worker never activated after closing all editors')
   await context.setOffline(true)
-  await next.close()
   const reopened=install?await launch():await context.newPage()
   if(!install) await reopened.goto(url)
+  console.log('Reopened',await versions(reopened))
   assert.equal(await version(reopened),'2')
   assert.equal(await reopened.isVisible('#upgrade'),false)
   console.log('Open editor retained old worker. Offline reopen used new worker.')
