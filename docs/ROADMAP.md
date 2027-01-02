@@ -31,24 +31,34 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 - Edge passed installability checks. Edge and Firefox reloaded offline, generated audio, metered playback and exported MP3. Windows WebKit loaded the offline shell but lacked Web Audio. Cache cleanup preserved unrelated caches.
 - The Blood 0.0.29 engine and C host [passed on Linux x64, Windows x64 and macOS ARM64](https://github.com/paisenpai/hemitone/actions/runs/53177384426).
 
-## Product roadmap
+## Shipped product milestones
 
-Work on the first three milestones runs in parallel. The editor and CLI share local file workflows, including files saved by yt-dlp. CLI commands should expose options through help, provide machine-readable results and preserve originals.
+All four milestones are implemented. Device verification remains open below. The editor and CLI share local file workflows, including files saved by yt-dlp. CLI help exposes the supported options, and JSON reports support local automation. Direct URL downloads remain a separate product decision.
 
 1. **Audio editing** — Reduce steady background noise, change pitch without changing duration, and change tempo while preserving pitch. Test selections, stereo alignment, timing, undo and batch edits.
 2. **Quick Convert** — Add output formats, presets for voice, music, video and archiving, and estimated file sizes before conversion. Keep unsupported codecs out of the browser picker. Support two-hour files, a wider queue with a liquid fill inside each download button, per-file settings and individual or ZIP downloads. Verify the 120-minute boundary with npm run test:quick-long.
 3. **Professional tools** — Plot frequency spectra, inspect spectrograms, and normalize perceived loudness. Provide CLI analysis and export options for scripts and agents.
 4. **Project management** — Open, drop and export self-contained .hemitone files. Rename, search, star and group local copies in folders. Run `npm run test:projects` for integrity, duplicate names and a round trip between isolated browser profiles without original audio. Verify transfers on physical devices when available.
 
-Use Hemitone dialogs for confirmations, keep ribbon labels free of trailing dots and distinguish local processing from any future URL download feature.
+Confirmation dialogs and ribbon labels are covered by the browser suite.
 
 ## Security and resource checks
 
 See [the review](SECURITY-RESOURCES.md) for storage behavior, cancellation tests, memory limits and outstanding verification.
 
+## Automated verification
+
+- [macOS Safari passed](https://github.com/paisenpai/hemitone/actions/runs/53276577511) playback, WAV and MP3 export, partial batch conversion, queue clearing and playback after returning to the editor. On the deployed site, a streamed WAV converted alongside an empty file. The error named the failed file and clearing the queue restored keyboard focus.
+
+- The installed Chrome app retained its active version during editing, upgraded after closing and converted two WAV files offline. The test decodes both MP3 files in the ZIP, accepts unspecified lengths from an FFmpeg pipe and rejects an incomplete PCM frame.
+- Edge and Firefox reopened portable projects offline. A separate Edge-to-Firefox transfer produced a byte-identical WAV with no access to the original browser profile. Run `npm run test:transfer`. Windows WebKit loaded the offline shell but lacked Web Audio.
+- With touch emulation, `npm run test:resources` exercised two 24-second stereo files, twelve zoom changes and two conversions. The main page’s sampled V8 backing storage reached 32.64 MiB during conversion and returned to 16.37 MiB after collection on both clears. Worker shutdown and file URL release passed. These figures exclude browser-native allocations, workers and GPU memory.
+- Keyboard and accessibility tree tests cover the first failed file and its reason, focus after queue removal, cancellation and export retry. Verify the spoken experience separately.
+- `npm run test:drift` detected all 13 synthetic markers over one minute through recording and WAV and FLAC export. Maximum relative error in the captured take was under 0.023 ms on the test host. This excludes fixed startup delay and physical audio hardware.
+
 ## Hardware and accessibility verification
 
-1. Verify audible playback on iPhone Safari with the ringer silenced, after an interruption and after microphone use. Emulated mobile tests verify session selection and samples at the Web Audio destination. Test touch editing and Quick Convert on physical phones. Measure peak memory during import, waveform zoom and batch conversion. Current tests use emulated touch and estimate canvas storage.
+1. Verify audible playback on iPhone Safari with the ringer silenced, after an interruption and after microphone use. Emulated mobile tests verify session selection and samples at the Web Audio destination. Test touch editing and Quick Convert on physical phones. Measure peak memory during import, waveform zoom and batch conversion. Also transfer a project between a phone and a desktop.
 2. Verify spoken screen reader feedback for menus, clip timing, dialogs and conversion errors. Keyboard and accessibility tree tests passed.
 3. Measure long-duration microphone drift with real hardware and headphone monitoring. A short microphone test and synthetic timing checks passed.
 

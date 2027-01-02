@@ -35,7 +35,7 @@ Quick Convert reads supported PCM WAV in bounded chunks. Other inputs can requir
 
 Run npm test, npm run test:quick-long, npm audit and npm audit --prefix desktop/electron. Key tests include library, recovery, portable, project-files, organization, touch, export, offline, upgrade, cli and batch. Test cancellation, corrupt files, duplicate names, quota errors and interrupted jobs again after changes to storage or encoding.
 
-Physical phone memory, iPhone speaker routing, long real recording sessions and native Linux and macOS application launches still need device testing for this revision. Simulated mobile checks measure canvas allocation estimates and browser audio signals only.
+Physical phone memory, iPhone speaker routing, long real recording sessions and native Linux and macOS application launches still need device testing for this revision. Use `npm run test:resources` to sample main-page V8 memory and estimate canvas allocations in mobile emulation. This omits worker heaps, native codecs, GPU memory and total process memory.
 
 ## References
 
