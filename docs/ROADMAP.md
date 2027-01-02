@@ -7,7 +7,7 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 - Render a selection, apply silence and undo. Decode downloaded WAV, FLAC, MP3 and AIFF independently. Check the muted mix and alignment after dragging. See CODECS.md.
 - Reopen a saved project after reload. Reject damaged input without removing tracks. Capture with a fake microphone. Exercise 1366×800, 375×740 and 740×375 viewports.
 
-- Verify timing, panning, mixdown, generators and 21 effects including undo. Check project save and restore, selection snapping and playback speed independent of export.
+- Verify timing, panning, mixdown, generators and 25 effects including undo. Check project save and restore, selection snapping and playback speed independent of export.
 
 - Split clips on the same track, trim and restore edges, compare exported samples and reopen mixed legacy and multi-clip projects.
 - Move clips between tracks by pointer and keyboard, undo, resize, pan in the mixer and adjust fades. Check track, master and simulated microphone meters.
@@ -31,7 +31,18 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 - Edge passed installability checks. Edge and Firefox reloaded offline, generated audio, metered playback and exported MP3. Windows WebKit loaded the offline shell but lacked Web Audio. Cache cleanup preserved unrelated caches.
 - The Blood 0.0.29 engine and C host [passed on Linux x64, Windows x64 and macOS ARM64](https://github.com/paisenpai/hemitone/actions/runs/53177384426).
 
-## Remaining work in priority order
+## Product roadmap
+
+Work on the first three milestones runs in parallel. The editor and CLI share local file workflows, including files saved by yt-dlp. CLI commands should expose options through help, provide machine-readable results and preserve originals.
+
+1. **Audio editing** — Reduce steady background noise, change pitch without changing duration, and change tempo while preserving pitch. Test selections, stereo alignment, timing, undo and batch edits.
+2. **Quick Convert** — Add output formats, presets for voice, music, video and archiving, and estimated file sizes before conversion. Keep unsupported codecs out of the browser picker. Support two-hour files, a wider queue with a liquid progress bar, per-file settings and individual or ZIP downloads. Verify the 120-minute boundary with npm run test:quick-long.
+3. **Professional tools** — Plot frequency spectra, inspect spectrograms, and normalize perceived loudness. Provide CLI analysis and export options for scripts and agents.
+4. **Project management** — Add portable project import and export, renaming and organization. Cover missing sources, duplicate names and round trips between devices.
+
+Use Hemitone dialogs for confirmations, keep ribbon labels free of trailing dots and distinguish local processing from any future URL download feature.
+
+## Hardware and accessibility verification
 
 1. Test touch editing and Quick Convert on physical phones. Measure peak memory during import, waveform zoom and batch conversion. Current tests use emulated touch and estimate canvas storage.
 2. Verify spoken screen reader feedback for menus, clip timing, dialogs and conversion errors. Keyboard and accessibility tree tests passed.
