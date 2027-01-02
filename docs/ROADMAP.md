@@ -36,7 +36,7 @@ The multitrack workflow replaces the original queue-first player. FEASIBILITY.md
 Work on the first three milestones runs in parallel. The editor and CLI share local file workflows, including files saved by yt-dlp. CLI commands should expose options through help, provide machine-readable results and preserve originals.
 
 1. **Audio editing** — Reduce steady background noise, change pitch without changing duration, and change tempo while preserving pitch. Test selections, stereo alignment, timing, undo and batch edits.
-2. **Quick Convert** — Add output formats, presets for voice, music, video and archiving, and estimated file sizes before conversion. Keep unsupported codecs out of the browser picker. Support two-hour files, a wider queue with a liquid progress bar, per-file settings and individual or ZIP downloads. Verify the 120-minute boundary with npm run test:quick-long.
+2. **Quick Convert** — Add output formats, presets for voice, music, video and archiving, and estimated file sizes before conversion. Keep unsupported codecs out of the browser picker. Support two-hour files, a wider queue with a liquid fill inside each download button, per-file settings and individual or ZIP downloads. Verify the 120-minute boundary with npm run test:quick-long.
 3. **Professional tools** — Plot frequency spectra, inspect spectrograms, and normalize perceived loudness. Provide CLI analysis and export options for scripts and agents.
 4. **Project management** — Add portable project import and export, renaming and organization. Cover missing sources, duplicate names and round trips between devices.
 
@@ -44,7 +44,7 @@ Use Hemitone dialogs for confirmations, keep ribbon labels free of trailing dots
 
 ## Hardware and accessibility verification
 
-1. Test touch editing and Quick Convert on physical phones. Measure peak memory during import, waveform zoom and batch conversion. Current tests use emulated touch and estimate canvas storage.
+1. Verify audible playback on iPhone Safari with the ringer silenced, after an interruption and after microphone use. Emulated mobile tests verify session selection and samples at the Web Audio destination. Test touch editing and Quick Convert on physical phones. Measure peak memory during import, waveform zoom and batch conversion. Current tests use emulated touch and estimate canvas storage.
 2. Verify spoken screen reader feedback for menus, clip timing, dialogs and conversion errors. Keyboard and accessibility tree tests passed.
 3. Measure long-duration microphone drift with real hardware and headphone monitoring. A short microphone test and synthetic timing checks passed.
 
