@@ -56,6 +56,20 @@ See [the review](SECURITY-RESOURCES.md) for storage behavior, cancellation tests
 - Keyboard and accessibility tree tests cover the first failed file and its reason, focus after queue removal, cancellation and export retry. Verify the spoken experience separately.
 - `npm run test:drift` detected all 13 synthetic markers over one minute through recording and WAV and FLAC export. Maximum relative error in the captured take was under 0.023 ms on the test host. This excludes fixed startup delay and physical audio hardware.
 
+## Local studio milestones
+
+First implementations of all five milestones landed together. Keep audio, jobs and speech models on the device. No paid services, accounts or remote inference. Direct URL downloads remain a separate decision.
+
+1. **Smart editing** — Detect silence in a clip, trim quiet edges, ripple delete a selection on the active track and navigate labeled markers.
+2. **Advanced conversion** — Extract sound from local videos, edit tags and cover art, and reuse conversion presets.
+3. **Mixing** — Schedule track volume envelopes, audition effects and limit the master during playback and export.
+4. **CLI workflows** — Apply local JSON pipelines, watch folders and report per-file outcomes for automation.
+5. **Transcription** — Run a local speech model, search timestamped text and export SRT or WebVTT.
+
+Run `npm run test:studio` for editor, conversion, CLI workflow and transcript checks. For real offline inference, set `HEMITONE_SPEECH_SAMPLE` and `HEMITONE_SPEECH_MODEL` to local speech and a matching Whisper GGML file. Edge and native whisper-cli both recognized the synthetic English sample using Tiny English Q5_1. Model files stay outside the repository.
+
+Current limits include MP3-only tag editing in the app, browser-dependent video decoding and short single-clip effect previews. Physical-device verification and sustained memory tests on long speech recordings remain open.
+
 ## Hardware and accessibility verification
 
 1. Verify audible playback on iPhone Safari with the ringer silenced, after an interruption and after microphone use. Emulated mobile tests verify session selection and samples at the Web Audio destination. Test touch editing and Quick Convert on physical phones. Measure peak memory during import, waveform zoom and batch conversion. Also transfer a project between a phone and a desktop.
