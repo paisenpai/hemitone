@@ -110,7 +110,7 @@ function download({name,blob}) {
 export function quickConvert(canOpen) {
   const dialog=$('converter'),list=$('queue'),run=$('quickRun'),status=$('quickStatus')
   const picker=$('quickFiles'),clear=$('quickClear'),preset=$('quickPreset')
-  const estimate=$('quickEstimate'),meter=$('quickMeter'),durations=new WeakMap()
+  const estimate=$('quickEstimate'),durations=new WeakMap()
   const defaults={format:$('quickFormat'),rate:$('quickRate'),channels:$('quickChannels'),bitrate:$('quickBitrate')}
   const items=[]
   let controller,result,probe
@@ -160,15 +160,15 @@ export function quickConvert(canOpen) {
     const suffix=count===items.length?'':' · '+count+' of '+items.length+' files'
     estimate.textContent=count?'Estimated output · '+size(low)+(low===high?'':' – '+size(high))+suffix:'Size unknown'
   }
-  function progress(fraction) {
-    const percent=Math.floor(fraction*100)
-    meter.hidden=false
-    meter.setAttribute('aria-valuenow',percent)
-    meter.firstElementChild.style.width=percent+'%'
+  function fill(item,percent,label) {
+    const {save}=item
+    save.disabled=percent!==100
+    save.style.setProperty('--fill',percent+'%')
+    save.title=label
+    save.setAttribute('aria-label',label)
   }
   function refresh() {
     result=null
-    meter.hidden=true
     run.disabled=clear.hidden=!items.length
     run.textContent=items.length>1?'Convert '+items.length+' files':'Convert'
     status.textContent=items.length?items.length+' file'+(items.length===1?'':'s'):'No files selected'
@@ -176,7 +176,7 @@ export function quickConvert(canOpen) {
   }
   function resetRow(item) {
     item.output=null
-    item.save.hidden=true
+    fill(item,0,'Waiting to convert '+item.file.name)
     item.row.dataset.state='ready'
     item.detail.textContent=item.detail.title=size(item.file.size)
     sync(item.controls)
@@ -206,7 +206,9 @@ export function quickConvert(canOpen) {
     remove.setAttribute('aria-label','Remove '+file.name)
     remove.onclick=()=>{items.splice(items.indexOf(item),1);row.remove();refresh()}
     save.className='fileSave'
-    save.append($('quickPick').querySelector('svg').cloneNode(true))
+    const liquid=document.createElement('i')
+    liquid.setAttribute('aria-hidden','true')
+    save.append(liquid,$('quickPick').querySelector('svg').cloneNode(true))
     save.onclick=()=>download(item.output)
     row.append(fields,save,remove)
     list.append(row)
@@ -257,9 +259,7 @@ export function quickConvert(canOpen) {
     const controls=[...dialog.querySelectorAll('button,select')].filter(el=>el!==run && !el.disabled && !el.matches('.fileSave'))
     controls.forEach(el=>el.disabled=true)
     run.textContent='Cancel'
-    progress(0)
     let total=0
-    const share=items.length>1?.95:1
     try {
       for(const [i,item] of items.entries()) {
         signal.throwIfAborted()
@@ -270,9 +270,11 @@ export function quickConvert(canOpen) {
         detail.textContent='Opening…'
         try {
           if(!item.output) {
+            fill(item,0,'Opening '+file.name)
             const blob=await convertFile(file,options,signal,(stage,f)=>{
-              detail.textContent=stage+' '+Math.floor(f*100)+'%'
-              progress(share*(i+f)/items.length)
+              const percent=Math.min(99,Math.floor(f*100))
+              detail.textContent=stage+' '+percent+'%'
+              fill(item,percent,file.name+' · '+detail.textContent)
             })
             signal.throwIfAborted()
             item.output={name:filename(file,options.format,used),blob}
@@ -281,16 +283,14 @@ export function quickConvert(canOpen) {
           total+=blob.size
           entries.push(item.output)
           row.dataset.state='done'
-          save.hidden=false
-          save.title='Download '+name
-          save.setAttribute('aria-label',save.title)
+          fill(item,100,'Download '+name)
           detail.textContent='✓ '+name+' · '+size(blob.size)
         } catch(error) {
           signal.throwIfAborted()
           row.dataset.state='failed'
+          fill(item,0,'Conversion failed for '+file.name)
           detail.textContent=error.name==='EncodingError'?'Unsupported or damaged audio':error.message
         }
-        progress(share*(i+1)/items.length)
         detail.title=detail.textContent
       }
       const summary=entries.length+' converted · '+(items.length-entries.length)+' failed'
@@ -298,19 +298,16 @@ export function quickConvert(canOpen) {
         if(items.length===1) result=entries[0]
         else if(total<=0xfffe0000) {
           status.textContent='Packing ZIP…'
-          let packed=0
-          const blob=await archive(entries,signal,n=>{packed+=n;progress(share+(1-share)*packed/total)})
+          const blob=await archive(entries,signal)
           signal.throwIfAborted()
           result={name:'Hemitone.zip',blob}
         }
         estimate.hidden=false
         estimate.textContent=result?'Download size · '+size(result.blob.size):'Over 4 GiB · Download files individually'
       }
-      progress(1)
       status.textContent=summary
     } catch(error) {
       for(const item of items) if(item.row.dataset.state==='working') resetRow(item)
-      meter.hidden=true
       status.textContent=signal.aborted?'Conversion canceled':error.message
     } finally {
       controller=null

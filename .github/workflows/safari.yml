@@ -1,7 +1,7 @@
 name: Safari audio
 on:
   push:
-    branches: ['test/desktop-preview']
+    branches: [dev, 'test/desktop-preview']
     paths: ['web/**', 'tests/safari.mjs', '.github/workflows/safari.yml']
   workflow_dispatch:
 permissions:

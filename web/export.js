@@ -45,7 +45,7 @@ const table=Uint32Array.from({length:256},(_,n)=>{
   for(let k=0;k<8;k++) n=(n>>>1)^((n&1)?0xedb88320:0)
   return n
 })
-async function checksum(blob,signal,progress) {
+async function checksum(blob,signal) {
   const reader=blob.stream().getReader()
   let crc=-1
   try {
@@ -53,7 +53,6 @@ async function checksum(blob,signal,progress) {
       signal.throwIfAborted()
       const {done,value}=await reader.read()
       if(done) return ~crc
-      progress?.(value.length)
       for(const byte of value) crc=(crc>>>8)^table[(crc^byte)&255]
     }
   } finally {reader.releaseLock()}
@@ -62,12 +61,12 @@ function record(size) {
   const view=new DataView(new ArrayBuffer(size))
   return {bytes:view.buffer,u16:(i,n)=>view.setUint16(i,n,true),u32:(i,n)=>view.setUint32(i,n,true)}
 }
-export async function archive(entries,signal,progress) {
+export async function archive(entries,signal) {
   const files=[],directory=[]
   let offset=0,length=0
   for(const {name,blob} of entries) {
     const text=new TextEncoder().encode(name)
-    const crc=await checksum(blob,signal,progress)
+    const crc=await checksum(blob,signal)
     const local=record(30),central=record(46)
     local.u32(0,0x04034b50)
     central.u32(0,0x02014b50)

@@ -59,6 +59,7 @@ function clock(s) {
 }
 let tracks=[],active=0,cursor=0,range=null,scale=1,side=0
 let ctx,playing,loop=false,loading=false,serial=0,applying=false
+let playRequest=0,playbackNotice=false
 let storedCursor=null,showClipping=false
 const past=[],future=[]
 const projectLimit=512*1024**2
@@ -88,7 +89,8 @@ function pruneHistory() {
 }
 const duration=()=>Math.max(0,...tracks.map(t=>t.start+t.length))
 const volume=()=>+$('master').value/100
-const hint=message=>{
+const hint=(message,forPlayback=false)=>{
+  playbackNotice=forPlayback
   $('hint').textContent=message
   $('hint').classList.toggle('ready',message==='Ready')
 }
@@ -213,6 +215,7 @@ function update() {
   paintCursor()
 }
 function pause() {
+  playRequest++
   if(!playing) return
   cancelAnimationFrame(playing.frame)
   for(const src of playing.sources) src.stop()
@@ -265,16 +268,49 @@ function tick() {
     scroll.scrollLeft=cursor*scale
   playing.frame=requestAnimationFrame(tick)
 }
+// On iOS the default Web Audio route can follow the ringer switch.
+function audioSession(type) {
+  try {
+    const session=navigator.audioSession
+    if(session && session.type!==type) session.type=type
+  } catch {} // Optional, and some browsers only implement a subset of types.
+}
+async function resumeAudio() {
+  if(!ctx || ctx.state==='closed') {
+    ctx=new AudioContext()
+    ctx.onstatechange=()=>{
+      if(playing && ctx.state!=='running') {
+        pause()
+        hint('Audio interrupted. Tap Play to resume.',true)
+      }
+    }
+  }
+  // An interrupted device can leave resume pending until another gesture.
+  let timeout
+  try {
+    await Promise.race([ctx.resume(),new Promise((_,reject)=>{
+      timeout=setTimeout(()=>reject(Error('Audio unavailable. Tap to retry.')),4000)
+    })])
+    if(ctx.state!=='running') throw Error('Audio interrupted. Tap to retry.')
+  } finally {clearTimeout(timeout)}
+}
 async function play() {
   if(playing || !tracks.length) return
   if(!window.AudioContext) return hint('This browser lacks Web Audio support.')
-  ctx ??= new AudioContext()
-  await ctx.resume()
-  if(playing || !tracks.length) return
-  const [from,to]=range || [0,duration()]
-  if(cursor>=to || cursor<from) cursor=from
-  const speed=playbackRate()
-  playing={...schedule(ctx,tracks,cursor,to,volume(),speed,true),from:cursor,to,speed}
+  const request=++playRequest
+  try {
+    if(!recorder && !mic.disabled) audioSession('playback')
+    await resumeAudio()
+    if(request!==playRequest || !tracks.length) return
+    const [from,to]=range || [0,duration()]
+    if(cursor>=to || cursor<from) cursor=from
+    const speed=playbackRate()
+    playing={...schedule(ctx,tracks,cursor,to,volume(),speed,true),from:cursor,to,speed}
+  } catch {
+    if(request===playRequest) hint('Audio unavailable. Tap Play to retry.',true)
+    return
+  }
+  if(playbackNotice) hint('Ready')
   $('play').innerHTML=icon('pause')
   $('play').setAttribute('aria-label','Pause (Space)')
   tick()
@@ -1047,9 +1083,11 @@ mic.onclick=async()=>{
   mic.disabled=true
   $('projects').disabled=$('import').disabled=$('add').disabled=true
   try {
+    audioSession('play-and-record')
+    // Activate Web Audio in the tap handler before the permission dialog.
+    await resumeAudio()
     stream=await navigator.mediaDevices.getUserMedia({audio:true})
-    ctx ??= new AudioContext()
-    await ctx.resume()
+    if(ctx.state!=='running') await resumeAudio()
     recorder=new MediaRecorder(stream)
     input=ctx.createMediaStreamSource(stream)
     headphones=ctx.createGain()
@@ -1080,6 +1118,7 @@ mic.onclick=async()=>{
       input.disconnect()
       $('inputMeter').hidden=true
       stream.getTracks().forEach(track=>track.stop())
+      audioSession('playback')
       const file=new File(chunks,'Recording '+(serial+1),{type:recorder.mimeType})
       recorder=null
       mic.innerHTML=icon('record')+'<span>Record</span>'
@@ -1104,6 +1143,7 @@ mic.onclick=async()=>{
     input?.disconnect()
     $('inputMeter').hidden=true
     stream?.getTracks().forEach(track=>track.stop())
+    audioSession('playback')
     $('projects').disabled=$('import').disabled=$('add').disabled=false
     recorder=null
     hint('Cannot record. '+error.message)

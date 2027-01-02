@@ -86,6 +86,7 @@ try {
     document.querySelector('#quickPick').dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}))
   },[...readFileSync(flac)])
   assert.equal(await page.locator('#queue li').count(),3)
+  assert.equal(await page.locator('#queue .fileSave:disabled').count(),3)
   await page.selectOption('#quickPreset','voice')
   await page.waitForFunction(()=>document.querySelector('#quickEstimate').textContent.includes('32 KiB'))
   assert.equal(await page.inputValue('#quickChannels'),'1')
@@ -94,9 +95,20 @@ try {
   await page.selectOption('#quickBitrate','128')
   assert.equal(await page.inputValue('#quickPreset'),'')
   await page.selectOption('#quickRate','48000')
+  await page.evaluate(()=>{
+    const buttons=[...document.querySelectorAll('#queue .fileSave')]
+    window.fillStates=[]
+    const observer=new MutationObserver(()=>{
+      window.fillStates.push(buttons.map(b=>[b.disabled,b.style.getPropertyValue('--fill')]))
+    })
+    for(const button of buttons) observer.observe(button,{attributes:true,attributeFilter:['style']})
+  })
   await page.click('#quickRun')
   await page.getByText('2 converted · 1 failed').waitFor()
   assert.equal(await page.locator('#queue [data-state=failed]').count(),1)
+  const states=await page.evaluate(()=>window.fillStates)
+  assert.ok(states.some(([first,,last])=>first[0] && first[1]==='50%' && last[1]==='0%'))
+  assert.ok(states.some(([first,,last])=>!first[0] && first[1]==='100%' && last[0] && last[1]==='50%'))
   await page.setViewportSize({width:375,height:740})
   assert.ok(await page.locator('#converter').evaluate(el=>el.scrollWidth<=el.clientWidth))
   await page.screenshot({path:'tests/tmp/quick.png'})
@@ -111,9 +123,13 @@ try {
     assert.equal(info.sample_rate,'48000')
     assert.equal(info.bit_rate,'128000')
   }
-  assert.equal(await page.getAttribute('#quickMeter','aria-valuenow'),'100')
+  assert.deepEqual(await page.locator('#queue .fileSave').evaluateAll(buttons=>buttons.map(button=>
+    [button.disabled,button.style.getPropertyValue('--fill')])),[[false,'100%'],[true,'0%'],[false,'100%']])
+  assert.equal(await page.locator('#quickMeter').count(),0)
   const first=page.locator('#queue li').first()
   await first.locator('[data-option=format]').selectOption('wav')
+  assert.ok(await first.locator('.fileSave').isDisabled())
+  assert.ok(await page.locator('#queue .fileSave').last().isEnabled())
   await first.locator('[data-option=rate]').selectOption('32000')
   await first.locator('[data-option=channels]').selectOption('1')
   assert.ok(await first.locator('[data-option=bitrate]').isHidden())

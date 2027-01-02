@@ -10,7 +10,7 @@ Drop two recordings onto the timeline, line them up and export one mix. Or open 
 
 Choose **Quick convert** on the home screen or **File → Quick Convert** inside a project. Drop up to 100 mono or stereo files, each up to **120 minutes**. Choose a preset under **Apply to all** or set each row’s format, sample rate, channels and lossy bitrate. Available outputs are MP3, WAV, FLAC, AIFF and, on supported browsers, Opus at 48 kHz.
 
-Press **Convert**. Use the download arrow beside any completed file or choose **Download ZIP** for the successful files. Duplicate names get numbered suffixes. Batches approaching 4 GiB require individual downloads.
+Press **Convert**. Each download button fills red as its file converts. Select a full button to save that file or choose **Download ZIP** for the successful files. Duplicate names get numbered suffixes. Batches approaching 4 GiB require individual downloads.
 
 Files stay out of the editor and library. Quick Convert processes one file at a time and reads standard PCM WAV in chunks. Other formats require browser decoding and enough memory for the decoded file. For long compressed recordings on memory-constrained devices, use the CLI.
 

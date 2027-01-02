@@ -698,21 +698,30 @@ body header #record[aria-pressed=true] span{display:inline;font-variant-numeric:
 #queue span,#queue small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #queue button{background:transparent;border:none;font-size:20px}
 #queue button:hover:enabled{background:#fff1}
-#queue .fileSave{color:#fff;background:#9e061d;border:1px solid #ff718852}
+#queue .fileSave{
+  position:relative;isolation:isolate;overflow:hidden;width:36px;height:36px;border-radius:50%;opacity:1;
+  background:#190e15;border:1px solid #ffffff29;color:#b6a7ae;box-shadow:inset 0 2px 5px #0006
+}
+.fileSave i{position:absolute;inset:0;z-index:-1;transform:translateY(calc(100% - var(--fill)));background:linear-gradient(#fa2b43,#ab001c 65%,#720014)}
+#queue [data-state=working] .fileSave,#queue [data-state=done] .fileSave{border-color:#ff647c99;color:white}
+#queue [data-state=done] .fileSave{box-shadow:inset 0 1px 2px #ffa2ae85,0 2px 10px #b0002833}
+#queue .fileSave:hover:enabled{filter:brightness(1.25)}
+#queue [data-state=failed] .fileSave{color:#db8290}
+[data-state=working] .fileSave i:before{
+  content:'';position:absolute;left:-50%;bottom:calc(100% - 4px);width:200%;height:8px;
+  background:radial-gradient(ellipse at 50% 100%,#fa2b43 63%,#ff8894 69%,transparent 72%) 0 0/50% 100%
+}
+@media(prefers-reduced-motion:no-preference){
+  [data-state=working] .fileSave i,[data-state=done] .fileSave i{transition:transform .22s ease-out}
+  [data-state=working] .fileSave i:before{animation:liquidWave 1.4s linear infinite}
+}
+@keyframes liquidWave{to{transform:translateX(50%)}}
 #queue small{color:#c9b9bf;font-size:12px;margin-top:4px}
 #queue [data-state=done] small{color:#96ddbe}
 #queue [data-state=failed] small{color:#ff979f}
 #queue [data-state=working]{background:linear-gradient(90deg,#a90f2c22,transparent)}
 .fileOptions{display:flex;gap:6px}
 .fileOptions select{width:auto;font-size:12px;padding:0 7px;height:34px;border-radius:10px}
-#quickMeter{height:12px;border-radius:99px;background:#10040a;overflow:hidden;box-shadow:inset 0 1px 4px #000b,0 1px 0 #ffffff24;margin:4px 0 12px}
-#quickMeter div{height:100%;border-radius:inherit;background:linear-gradient(#ffb6b86b,transparent 45%,#69001466),linear-gradient(95deg,#830018,#de0628 70%,#ff475c);box-shadow:inset 0 1px 1px #ffb9bc94,0 0 12px #f91035;position:relative;overflow:hidden}
-#quickMeter div:after{content:'';position:absolute;inset:1px 0 auto;height:50%;background:linear-gradient(105deg,transparent 20%,#ffdee366,transparent 75%);border-radius:50%}
-@media(prefers-reduced-motion:no-preference){
-  #quickMeter div{transition:width .2s ease}
-  #quickMeter:not([aria-valuenow="100"]) div:after{animation:glint 2.5s ease-in-out infinite alternate}
-}
-@keyframes glint{from{transform:translateX(-48%)}to{transform:translateX(48%)}}
 @media(min-width:791px){
   #queue li{display:grid;grid-template-columns:minmax(0,1fr) 364px 36px 36px}
   #queue li button:last-child{grid-column:4}

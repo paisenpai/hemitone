@@ -1,14 +1,78 @@
-import {chromium} from 'playwright-core'
+import {chromium,devices} from 'playwright-core'
 import assert from 'node:assert/strict'
 process.env.PORT='0'
 const {server}=await import('../serve.mjs')
 const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
 try {
-  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,deviceScaleFactor:3})
-  page.setDefaultTimeout(7000)
+  const mobile={userAgent:devices['iPhone 13'].userAgent,viewport:{width:375,height:812},isMobile:true,hasTouch:true,deviceScaleFactor:3}
+  const url='http://127.0.0.1:'+server.address().port
   const errors=[]
-  page.on('pageerror',e=>errors.push(e.message))
-  await page.goto('http://127.0.0.1:'+server.address().port)
+  // Emulate iPhone identification and session support in Chromium. The audio graph and analyser are real.
+  async function open(sessionAPI=true) {
+    const page=await browser.newPage(mobile)
+    page.setDefaultTimeout(7000)
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.addInitScript(supported=>{
+      Object.defineProperty(navigator,'audioSession',{value:supported?{type:'auto'}:undefined})
+    },sessionAPI)
+    await page.goto(url)
+    return page
+  }
+  for(const sessionAPI of [false,true]) {
+    const playback=await open(sessionAPI)
+    await playback.evaluate(()=>{
+      // Measure only nodes actually routed to the speaker destination.
+      const connect=AudioNode.prototype.connect
+      AudioNode.prototype.connect=function(destination,...args) {
+        const result=connect.call(this,destination,...args)
+        if(this.context instanceof AudioContext && destination===this.context.destination) {
+          const probe=this.context.createAnalyser()
+          connect.call(this,probe)
+          window.outputProbe=probe
+        }
+        return result
+      }
+    })
+    await playback.locator('#menus').getByText('Generate').tap()
+    await playback.getByText('Tone · 440 Hz',{exact:true}).tap()
+    await playback.tap('#apply')
+    await playback.locator('.clip').waitFor()
+    if(!sessionAPI) {
+      // A failed activation must leave the transport available for another tap.
+      await playback.evaluate(()=>{
+        const resume=AudioContext.prototype.resume
+        AudioContext.prototype.resume=function() {
+          AudioContext.prototype.resume=resume
+          return Promise.reject(new DOMException('Blocked','NotAllowedError'))
+        }
+      })
+      await playback.tap('#play')
+      await playback.locator('#hint').filter({hasText:/retry/i}).waitFor({state:'attached'})
+      assert.equal(await playback.evaluate(()=>Boolean(window.outputProbe)),false)
+    }
+    async function playTone() {
+      await playback.tap('#play')
+      await playback.waitForFunction(()=>{
+        const probe=window.outputProbe
+        if(probe?.context.state!=='running') return false
+        const samples=new Float32Array(probe.fftSize)
+        probe.getFloatTimeDomainData(samples)
+        return samples.some(value=>Math.abs(value)>.05)
+      })
+      if(sessionAPI) assert.equal(await playback.evaluate(()=>navigator.audioSession.type),'playback')
+    }
+    await playTone()
+    await playback.evaluate(async()=>{
+      await window.outputProbe.context.suspend()
+      window.outputProbe=null
+    })
+    await playback.waitForSelector('#play[aria-label="Play (Space)"]')
+    await playTone()
+    await playback.tap('#stop')
+    await playback.close()
+  }
+  console.log('Emulated mobile playback reached the output before and after suspension')
+  const page=await open()
   const session=await page.context().newCDPSession(page)
   const canvasBytes=()=>page.evaluate(()=>Array.from(document.querySelectorAll('#silk,#tide,#undertow,.clip canvas'))
     .reduce((bytes,canvas)=>bytes+canvas.width*canvas.height*4,0))
@@ -24,6 +88,7 @@ try {
   }
   await page.tap('#record')
   await page.waitForSelector('#listen')
+  assert.equal(await page.evaluate(()=>navigator.audioSession.type),'play-and-record')
   const fits=()=>page.evaluate(()=>document.querySelector('header').scrollWidth<=innerWidth)
   assert.ok(await fits(),'Recording controls overflow')
   await page.tap('#listen')
@@ -31,6 +96,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('#record span').textContent==='00:02')
   await page.tap('#record')
   await page.locator('.clip').waitFor()
+  assert.equal(await page.evaluate(()=>navigator.audioSession.type),'playback')
   await page.locator('#zoom').evaluate(el=>{el.value=6;el.dispatchEvent(new Event('input'))})
   assert.ok(await page.locator('.clip canvas').evaluate(el=>el.width<=4096))
   await swipe('#ticks')

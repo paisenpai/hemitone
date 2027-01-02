@@ -40,6 +40,9 @@ try {
   await until("document.querySelector('.clip')")
   await click('#play')
   await until("Number(document.querySelector('#masterMeter').getAttribute('aria-valuenow'))>-60")
+  const route=await script("return navigator.audioSession?.type ?? null")
+  if(route!==null) assert.equal(route,'playback')
+  console.log('Safari playback session',route)
   await click('#stop')
   const result=await request('/execute/async',{args:[],script:`
     const done=arguments[0]

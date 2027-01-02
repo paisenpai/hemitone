@@ -25,7 +25,7 @@ try {
       await page.click('#quickClear')
       continue
     }
-    await page.waitForFunction(()=>+document.querySelector('#quickMeter').getAttribute('aria-valuenow')>0)
+    await page.waitForFunction(()=>parseFloat(document.querySelector('.fileSave').style.getPropertyValue('--fill'))>0)
     await page.getByText('Download WAV',{exact:true}).waitFor()
     const download=page.waitForEvent('download')
     await page.click('#quickRun')
