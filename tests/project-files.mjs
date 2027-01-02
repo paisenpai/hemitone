@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {chromium} from 'playwright-core'
+import {chromium,firefox} from 'playwright-core'
 
 process.env.PORT='0'
 const {server}=await import('../serve.mjs')
 const browser=await chromium.launch({channel:process.env.BROWSER||'msedge'})
 const errors=[]
+let target
 
-async function freshEditor() {
-  const page=await browser.newPage({viewport:{width:1366,height:840}})
+async function freshEditor(engine=browser) {
+  const page=await engine.newPage({viewport:{width:1366,height:840}})
   page.setDefaultTimeout(10000)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('dialog',dialog=>{
@@ -66,7 +67,9 @@ try {
   // Destroy the source profile, including its import library and recovery database.
   await original.context().close()
 
-  const next=await freshEditor()
+  if(process.argv.includes('--firefox')) target=await firefox.launch()
+  const next=await freshEditor(target)
+  console.log('Project transfer',browser.version(),'to',(target||browser).version())
   await openProject(next,file)
   await next.locator('.clip').nth(2).waitFor()
   assert.equal(await next.inputValue('#name'),title)
@@ -148,6 +151,7 @@ try {
   assert.deepEqual(errors,[])
   console.log('Portable projects retained audio and edits across profiles. Damage, cancel and drop checks passed.')
 } finally {
+  await target?.close()
   await browser.close()
   server.close()
 }

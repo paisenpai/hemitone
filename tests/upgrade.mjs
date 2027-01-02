@@ -75,14 +75,29 @@ try {
   console.log('Reopened',await versions(reopened))
   assert.equal(await version(reopened),'2')
   assert.equal(await reopened.isVisible('#upgrade'),false)
-  if(install) {
+  {
+    // Pipe output has unknown RIFF and data lengths. Exercise it on every upgrade.
     const buffer=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=duration=1','-f','wav','-'])
     await reopened.click('#quick')
-    await reopened.setInputFiles('#quickFiles',['first.wav','second.wav'].map(name=>({name,mimeType:'audio/wav',buffer})))
+    const inputs=['first.wav','second.wav'].map(name=>({name,mimeType:'audio/wav',buffer}))
+    // An incomplete final PCM frame is still corrupt with an unknown length.
+    inputs.push({name:'partial.wav',mimeType:'audio/wav',buffer:buffer.subarray(0,-1)})
+    await reopened.setInputFiles('#quickFiles',inputs)
     await reopened.click('#quickRun')
     await reopened.getByText('Download ZIP',{exact:true}).waitFor({timeout:10000})
     assert.equal(await reopened.locator('#queue [data-state=done]').count(),2)
-    console.log('Installed offline Quick Convert passed')
+    assert.equal(await reopened.locator('#queue [data-state=failed]').count(),1)
+    const ready=reopened.waitForEvent('download')
+    await reopened.click('#quickRun')
+    const zip=await ready
+    assert.equal(zip.suggestedFilename(),'Hemitone.zip')
+    assert.deepEqual(execFileSync('tar',['-tf',await zip.path()],{encoding:'utf8'}).trim().split(/\r?\n/),['first.mp3','second.mp3'])
+    for(const name of ['first.mp3','second.mp3']) {
+      const input=execFileSync('tar',['-xOf',await zip.path(),name])
+      const pcm=execFileSync('ffmpeg',['-v','error','-xerror','-i','pipe:0','-ac','1','-ar','44100','-f','s16le','-'],{input})
+      assert.ok(Math.abs(pcm.length/2-44100)<3456,'Unexpected MP3 duration for '+name)
+    }
+    console.log(install?'Installed offline Quick Convert passed':'Offline Quick Convert passed')
   }
   console.log('Open editor retained old worker. Offline reopen used new worker.')
 } finally {

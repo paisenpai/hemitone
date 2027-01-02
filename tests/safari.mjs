@@ -55,6 +55,7 @@ try {
       const lengths=[]
       for(const format of ['wav','mp3']){
         const blob=await exportAudio([track],0,null,{volume:1,mode:'mix',format,rate:44100,channels:1,bitrate:128},new AbortController().signal,()=>{})
+        if(format==='wav') window.testWave=blob
         const decoded=await ctx.decodeAudioData(await blob.arrayBuffer())
         lengths.push(decoded.duration)
       }
@@ -63,6 +64,30 @@ try {
   `})
   console.log(result)
   assert.ok(Array.isArray(result) && result.every(n=>Math.abs(n-1)<.1))
+  // Use the editor's own output as a local input. Avoid native file pickers.
+  await script("Array.from(document.querySelectorAll('#menus button')).find(b=>b.textContent==='File').click()")
+  await script("Array.from(document.querySelectorAll('#fx button')).find(b=>b.textContent==='Quick Convert').click()")
+  await until("document.querySelector('#converter').open")
+  await script(`
+    const queue=new DataTransfer()
+    for(const name of ['first.wav','second.wav']) queue.items.add(new File([window.testWave],name,{type:'audio/wav'}))
+    queue.items.add(new File(['invalid'],'broken.wav',{type:'audio/wav'}))
+    delete window.testWave
+    const picker=document.querySelector('#quickFiles')
+    picker.files=queue.files
+    picker.dispatchEvent(new Event('change',{bubbles:true}))
+  `)
+  await click('#quickRun')
+  await until("document.querySelector('#quickRun').textContent==='Download ZIP'")
+  assert.equal(await script("return document.querySelectorAll('#queue .fileSave:enabled').length"),2)
+  assert.equal(await script("return document.querySelectorAll('#queue [data-state=failed]').length"),1)
+  await click('#quickClear')
+  await click('#quickClose')
+  assert.equal(await script("return document.querySelectorAll('#queue li').length"),0)
+  await click('#play')
+  await until("Number(document.querySelector('#masterMeter').getAttribute('aria-valuenow'))>-60")
+  await click('#stop')
+  console.log('Safari partial batch, clear and resumed editor playback passed')
 } finally {
   try {if(session) await request('',undefined,'DELETE')}
   finally {driver.kill();server.close()}

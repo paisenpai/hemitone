@@ -60,9 +60,12 @@ async function wavSource(file,decoder,rate,signal) {
   if(header.byteLength<44 || tag(0)!=='RIFF'||tag(8)!=='WAVE') return
   let fmt
   for(let i=12;i+8<=header.byteLength;) {
-    const n=view.getUint32(i+4,true)
+    let n=view.getUint32(i+4,true)
     if(tag(i)==='fmt ' && n>=16 && i+8+n<=header.byteLength) fmt=i+8
     if(tag(i)==='data' && fmt) {
+      // FFmpeg writing to a pipe cannot seek back to fill these two lengths.
+      // A local file has a known end. Keep validating frame alignment below.
+      if(n===0xffffffff && view.getUint32(4,true)===0xffffffff) n=file.size-i-8
       if(![1,3].includes(view.getUint16(fmt,true))) return
       const hz=view.getUint32(fmt+4,true),stride=view.getUint16(fmt+12,true)
       const numberOfChannels=view.getUint16(fmt+2,true)
@@ -131,12 +134,13 @@ function download({name,blob}) {
 }
 
 export function quickConvert(canOpen) {
-  const dialog=$('converter'),list=$('queue'),run=$('quickRun'),status=$('quickStatus')
+  const dialog=$('converter'),list=$('queue'),run=$('quickRun'),status=$('quickSummary')
+  const announcement=$('quickStatus'),failure=$('quickFailure')
   const picker=$('quickFiles'),clear=$('quickClear'),preset=$('quickPreset')
   const estimate=$('quickEstimate'),durations=new WeakMap()
   const defaults={format:$('quickFormat'),rate:$('quickRate'),channels:$('quickChannels'),bitrate:$('quickBitrate')}
   const items=[]
-  let controller,result,probe
+  let controller,result,probe,nextId=0
   opusSupported().then(ok=>{
     if(ok) for(const controls of [defaults,...items.map(item=>item.controls)])
       controls.format.add(new Option('Opus','opus'))
@@ -161,7 +165,7 @@ export function quickConvert(canOpen) {
   async function sizes() {
     probe?.abort()
     estimate.hidden=!items.length
-    if(!items.length) return
+    if(!items.length) {estimate.textContent='';return}
     const {signal}=probe=new AbortController()
     estimate.textContent='Reading durations…'
     let low=0,high=0,count=0
@@ -192,6 +196,7 @@ export function quickConvert(canOpen) {
   }
   function refresh() {
     result=null
+    failure.textContent=''
     run.disabled=clear.hidden=!items.length
     run.textContent=items.length>1?'Convert '+items.length+' files':'Convert'
     status.textContent=items.length?items.length+' file'+(items.length===1?'':'s'):'No files selected'
@@ -208,9 +213,10 @@ export function quickConvert(canOpen) {
     const row=document.createElement('li'),label=document.createElement('span')
     const info=document.createElement('div'),detail=document.createElement('small')
     const remove=document.createElement('button'),save=document.createElement('button')
-    const controls={},item={file,row,detail,save,controls}
+    const controls={},item={file,row,detail,save,remove,controls}
     items.push(item)
     label.textContent=label.title=file.name
+    detail.id='quickDetail'+nextId++
     info.append(label,detail)
     row.append(info)
     const fields=document.createElement('div')
@@ -227,7 +233,17 @@ export function quickConvert(canOpen) {
     }
     remove.textContent='×'
     remove.setAttribute('aria-label','Remove '+file.name)
-    remove.onclick=()=>{items.splice(items.indexOf(item),1);row.remove();refresh()}
+    remove.setAttribute('aria-describedby',detail.id)
+    controls.format.setAttribute('aria-describedby',detail.id)
+    remove.onclick=()=>{
+      const index=items.indexOf(item)
+      items.splice(index,1)
+      row.remove()
+      refresh()
+      const neighbor=items[index]||items[index-1]
+      if(neighbor) neighbor.remove.focus()
+      else $('quickPick').focus()
+    }
     save.className='fileSave'
     const liquid=document.createElement('i')
     liquid.setAttribute('aria-hidden','true')
@@ -240,6 +256,7 @@ export function quickConvert(canOpen) {
   function add(incoming) {
     if(controller) return
     if(incoming.length+items.length>100) {
+      failure.textContent=''
       status.textContent='Choose up to 100 files per batch.'
       return
     }
@@ -247,7 +264,7 @@ export function quickConvert(canOpen) {
     refresh()
   }
   function reset() {items.length=0;list.replaceChildren();refresh()}
-  clear.onclick=reset
+  clear.onclick=()=>{reset();$('quickPick').focus()}
   dialog.onclose=reset
   let closing=false
   function close() {
@@ -281,8 +298,12 @@ export function quickConvert(canOpen) {
     if(controller) return controller.abort()
     if(result) return download(result)
     controller=new AbortController()
+    // Coalesce per-file counters into one announcement when the queue settles.
+    announcement.setAttribute('aria-busy','true')
+    failure.textContent=''
     probe?.abort()
     estimate.hidden=true
+    estimate.textContent=''
     const {signal}=controller
     const entries=[],used=new Set(items.map(item=>item.file.name.toLowerCase()))
     for(const item of items) if(item.output) used.add(item.output.name.toLowerCase())
@@ -336,11 +357,14 @@ export function quickConvert(canOpen) {
         estimate.textContent=result?'Download size · '+size(result.blob.size):'Over 4 GiB · Download files individually'
       }
       status.textContent=summary
+      const first=items.find(item=>item.row.dataset.state==='failed')
+      if(first) failure.textContent='. '+first.file.name+'. '+first.detail.textContent
     } catch(error) {
       for(const item of items) if(item.row.dataset.state==='working') resetRow(item)
       status.textContent=signal.aborted?'Conversion canceled':error.message
     } finally {
       controller=null
+      announcement.removeAttribute('aria-busy')
       controls.forEach(el=>el.disabled=false)
       run.textContent=result?(items.length===1?'Download '+items[0].controls.format.value.toUpperCase():'Download ZIP'):'Retry'
       run.disabled=!result && items.every(item=>item.output) && total>0xfffe0000

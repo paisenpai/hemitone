@@ -977,6 +977,7 @@ document.onkeydown=e=>{
 }
 
 function options() {
+  $('exportError').textContent=''
   const mp3=$('format').value==='mp3'
   $('quality').hidden=!mp3
   const batch=$('source').value==='batch'
@@ -1004,6 +1005,10 @@ $('settings').querySelector('form').onsubmit=async event=>{
   if(exporting) return
   exporting=new AbortController()
   const button=$('save'),label=$('saveLabel'),idle=label.textContent
+  $('exportError').textContent=''
+  button.setAttribute('aria-label',idle)
+  $('cancel').setAttribute('aria-label','Cancel export')
+  $('cancel').focus()
   const progress=(message,fraction)=>{
     if(exporting.signal.aborted) return
     const percent=Math.floor(fraction*100)+'%'
@@ -1037,12 +1042,18 @@ $('settings').querySelector('form').onsubmit=async event=>{
     if(exporting.signal.aborted) {
       $('settings').close()
       hint('Export canceled')
-    } else $('note').textContent='Export failed. '+error.message
+    } else {
+      $('note').textContent=''
+      $('exportError').textContent='Export failed. '+error.message
+    }
   } finally {
     exporting=null
     label.textContent=idle
     button.style.removeProperty('--fill')
+    button.removeAttribute('aria-label')
+    $('cancel').removeAttribute('aria-label')
     for(const el of controls) el.disabled=false
+    if($('exportError').textContent) button.focus()
   }
 }
 draw()

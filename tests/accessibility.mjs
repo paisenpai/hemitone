@@ -9,6 +9,33 @@ try {
   await page.goto('http://127.0.0.1:'+server.address().port)
   const session=await page.context().newCDPSession(page)
   const tree=async()=>(await session.send('Accessibility.getFullAXTree')).nodes.filter(n=>!n.ignored)
+  const focused=async selector=>assert.ok(await page.locator(selector).evaluate(el=>el===document.activeElement),'Focus expected on '+selector)
+  const press=key=>page.keyboard.press(key)
+  await page.focus('#quick')
+  await press('Enter')
+  await focused('#quickPick')
+  const empty=name=>({name,mimeType:'audio/wav',buffer:Buffer.alloc(0)})
+  await page.setInputFiles('#quickFiles',[empty('first.wav'),empty('last.wav')])
+  await page.locator('#quickRun').press('Enter')
+  await page.getByText('0 converted · 2 failed').waitFor()
+  await focused('#quickRun')
+  const failedTree=await tree()
+  const summary=failedTree.find(n=>n.role.value==='status' && n.properties.some(p=>p.name==='atomic' && p.value.value))
+  assert.ok(summary?.properties.some(p=>p.name==='live' && p.value.value==='polite'))
+  assert.ok(failedTree.some(n=>n.role.value==='StaticText' && n.name.value.includes('first.wav. Empty file')))
+  for(const name of ['Format for first.wav','Remove last.wav']) {
+    assert.equal(failedTree.find(n=>n.name.value===name)?.description?.value,'Empty file')
+  }
+  await page.getByRole('button',{name:'Remove first.wav'}).press('Enter')
+  await focused('#queue button:last-child')
+  assert.equal(await page.textContent('#quickFailure'),'')
+  await press('Enter')
+  await focused('#quickPick')
+  await page.setInputFiles('#quickFiles',empty('new.wav'))
+  await page.locator('#quickClear').press('Enter')
+  await focused('#quickPick')
+  await press('Escape')
+  await focused('#quick')
   await page.locator('#menus').getByText('Generate').click()
   await page.getByText('Tone · 440 Hz',{exact:true}).click()
   assert.ok((await tree()).some(n=>n.role.value==='dialog' && n.name.value.includes('440')))
@@ -27,5 +54,27 @@ try {
   assert.match(await fade.getAttribute('aria-valuetext'),/duration 00:00:00.100/)
   await page.click('#export')
   assert.ok((await tree()).some(n=>n.role.value==='dialog' && n.name.value==='Export audio'))
+  // Keep the first render pending to inspect keyboard access, then fail once.
+  await page.evaluate(()=>{
+    const render=OfflineAudioContext.prototype.startRendering
+    OfflineAudioContext.prototype.startRendering=function(){
+      OfflineAudioContext.prototype.startRendering=render
+      return new Promise((_,reject)=>{window.failExport=()=>reject(Error('Storage unavailable'))})
+    }
+  })
+  await page.locator('#save').press('Enter')
+  await page.waitForFunction(()=>!!window.failExport)
+  await focused('#cancel')
+  assert.ok((await tree()).some(n=>n.role.value==='button' && n.name.value==='Cancel export'))
+  await page.evaluate(()=>window.failExport())
+  await page.getByRole('alert').filter({hasText:'Storage unavailable'}).waitFor()
+  await focused('#save')
+  assert.match((await tree()).find(n=>n.role.value==='button' && n.name.value==='Download').description.value,/Export failed/)
+  const download=page.waitForEvent('download')
+  await press('Enter')
+  await download
+  await focused('#export')
+  assert.equal(await page.textContent('#exportError'),'')
+  console.log('Quick Convert errors, keyboard queue removal, export cancellation focus and retry passed')
   console.log('Accessible dialog names, clip values, focus and keyboard editing passed')
 } finally {await browser.close();server.close()}

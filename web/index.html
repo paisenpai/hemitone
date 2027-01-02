@@ -214,9 +214,9 @@
 </div>
 </fieldset>
 <ul id="queue" aria-label="Conversion queue"></ul>
-<div class="quickHead"><span id="quickStatus" role="status">No files selected</span><button id="quickClear" hidden>Clear</button></div>
+<div class="quickHead"><span id="quickStatus" role="status" aria-atomic="true"><span id="quickSummary">No files selected</span><span id="quickFailure"></span></span><button id="quickClear" hidden>Clear</button></div>
 <span id="quickEstimate" hidden></span>
-<button id="quickRun" class="primary" disabled>Convert</button>
+<button id="quickRun" class="primary" aria-describedby="quickEstimate" disabled>Convert</button>
 </dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
 <form>
@@ -226,8 +226,8 @@
 <label>Sample rate<select id="rate"><option>44100</option><option>48000</option><option>32000</option></select></label>
 <label>Channels<select id="channels"><option value="2">Stereo</option><option value="1">Mono</option></select></label>
 <label id="quality" hidden>Bitrate<select id="bitrate"><option>128</option><option selected>192</option><option>256</option><option>320</option></select></label>
-<p id="note"></p>
-<div class="buttons"><button type="button" id="cancel">Cancel</button><button id="save" class="primary"><i aria-hidden="true"></i><span id="saveLabel">Download</span></button></div>
+<p><span id="note"></span><span id="exportError" role="alert"></span></p>
+<div class="buttons"><button type="button" id="cancel">Cancel</button><button id="save" class="primary" aria-describedby="note exportError"><i aria-hidden="true"></i><span id="saveLabel">Download</span></button></div>
 </form>
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle"><h2 id="guideTitle">Editor shortcuts</h2>
