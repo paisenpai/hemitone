@@ -1,5 +1,5 @@
 const version='hemitone-shell-v1'
-const assets=['./','./index.html','./style.css','./app.js','./audio.js','./export.js','./quick.js','./analysis.css','./analysis.js','./pro-worker.js','./editing.js','./opus.js','./pro-dsp.mjs','./menus.js','./projects.js','./recovery.js',
+const assets=['./','./index.html','./style.css','./app.js','./audio.js','./export.js','./quick.js','./analysis.css','./analysis.js','./pro-worker.js','./editing.js','./opus.js','./pro-dsp.mjs','./menus.js','./projects.js','./portable.js','./recovery.js',
   './engine.wasm','./worker.js','./lame.js','./fonts/syne.woff2','./fonts/space-grotesk.woff2',
   './manifest.webmanifest','./icon-192.png','./icon-512.png']
 const urls=new Set(assets.map(path=>new URL(path,self.location.href).href))

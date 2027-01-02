@@ -41,6 +41,15 @@ try {
       await page.getByText('Tone · 440 Hz',{exact:true}).click()
       await page.click('#apply')
       await page.locator('.clip').waitFor().catch(async e=>{console.error(await page.textContent('#hint'));throw e})
+      const project=page.waitForEvent('download')
+      await page.locator('#menus').getByText('File',{exact:true}).click()
+      await page.locator('#fx').getByText('Export Project',{exact:true}).click()
+      const projectFile=await project
+      assert.match(projectFile.suggestedFilename(),/\.hemitone$/)
+      await page.setInputFiles('#projectFile',await projectFile.path())
+      await page.click('#confirmRemove')
+      await page.waitForSelector('#projects:enabled')
+      assert.equal(await page.textContent('#hint'),'Project opened')
       await page.locator('#menus').getByText('Analyze').click()
       await page.locator('#fx').getByText('Plot Spectrum').click()
       await page.waitForSelector('#frequencyView svg')
@@ -55,7 +64,7 @@ try {
       const file=await ready
       assert.ok(readFileSync(await file.path()).length>10000)
       assert.deepEqual(errors,[])
-      console.log(engine.name(),page.context().browser().version(),'offline reload, generation, metering and MP3 passed')
+      console.log(engine.name(),page.context().browser().version(),'offline reload, project round trip, generation, metering and MP3 passed')
     } catch(e) {
       console.error(engine.name(),e)
       process.exitCode=1

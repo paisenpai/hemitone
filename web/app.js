@@ -915,8 +915,13 @@ async function load(files,at=0,remember=true,existingKey) {
   hint(failed.length?'Could not open '+failed.join(', '):libraryError?'Imported, but Audio files could not be updated.':'Ready')
 }
 $('files').onchange=()=>{
-  load([...$('files').files])
+  importFiles([...$('files').files])
   $('files').value=''
+}
+function importFiles(files,at=0) {
+  if(!files.some(file=>/\.hemitone$/i.test(file.name))) return load(files,at)
+  if(files.length!==1) return details('Open one project','Drop a single .hemitone file, then add any other audio.')
+  return projectTask('open',files[0])
 }
 $('add').onclick=$('import').onclick=()=>$('files').click()
 const main=document.querySelector('main')
@@ -935,12 +940,20 @@ window.ondrop=e=>{
   e.preventDefault()
   main.classList.remove('over')
   if($('converter').open || e.target.closest?.('#quick')) return quick([...e.dataTransfer.files])
-  load([...e.dataTransfer.files],tracks.length && main.contains(e.target)?Math.min(3600,snapTime(position(e))):0)
+  if(document.querySelector('dialog[open]:not(#library)')) return
+  const files=[...e.dataTransfer.files]
+  if($('library').open && !files.some(file=>/\.hemitone$/i.test(file.name))) return
+  importFiles(files,tracks.length && main.contains(e.target)?Math.min(3600,snapTime(position(e))):0)
 }
 $('help').onclick=()=>$('guide').showModal()
 document.onkeydown=e=>{
   if(document.querySelector('dialog[open],#fx:popover-open') || e.target.closest('input,select') || e.altKey || recorder) return
   const key=e.key.toLowerCase()
+  if((e.ctrlKey||e.metaKey) && key==='o' && !e.shiftKey) {
+    e.preventDefault()
+    if(!$('projects').disabled) pickProject()
+    return
+  }
   if((e.ctrlKey||e.metaKey) && key==='a' && tracks.length) {
     e.preventDefault()
     selectTime(0,duration())
@@ -1039,9 +1052,9 @@ function closeMonitor() {
   $('import').hidden=false
 }
 function openState(state) {
+  checkBudget(state.tracks)
   pause()
   checkpoint()
-  checkBudget(state.tracks)
   tracks=state.tracks
   storedCursor=null
   useTiming(state.timing)
@@ -1058,12 +1071,82 @@ function openState(state) {
   hint(tracks.length?'Project opened':'Ready')
 }
 drafts=recovery(snapshot,openState)
-const saveCopy=projects(snapshot,load,pause,openState,drafts.clean,(clip,name)=>{
+const {saveCopy,canReplace,forget,selectedState}=projects(snapshot,load,pause,openState,drafts.clean,(clip,name)=>{
   checkpoint()
   addBuffer(clip.buffer,clip.peaks,name,0)
   tracks[active].clips[0].sourceKey=clip.sourceKey
   draw()
 })
+function pickProject() {
+  const picker=$('projectFile')
+  picker.value=''
+  picker.click()
+}
+$('importProject').onclick=pickProject
+$('exportProject').onclick=()=>projectTask('saved')
+$('projectFile').onchange=()=>{
+  const file=$('projectFile').files[0]
+  $('projectFile').value=''
+  if(file) projectTask('open',file)
+}
+function projectFilename(name) {
+  const stem=name.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/\.hemitone$/i,'').replace(/[. ]+$/,'')||'Untitled project'
+  return (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(stem)?'_':'')+stem+'.hemitone'
+}
+async function projectTask(action,file) {
+  if(loading || applying || creating || recorder || $('projects').disabled)
+    return hint('Finish the current operation first.')
+  const dialog=$('projectTask'),library=$('library')
+  const openingFile=action==='open'
+  pause()
+  loading=true
+  $('projects').disabled=true
+  const controller=new AbortController()
+  const {signal}=controller
+  $('taskName').textContent=openingFile?'Opening project…':'Preparing project…'
+  $('projectContents').hidden=openingFile
+  dialog.oncancel=dialog.querySelector('form').onsubmit=e=>{
+    e.preventDefault()
+    controller.abort()
+    $('taskName').textContent='Canceling…'
+  }
+  dialog.showModal()
+  try {
+    const {unpackProject,packProject}=await import('./portable.js')
+    signal.throwIfAborted()
+    if(openingFile) {
+      // Validate before asking to replace anything. Imported sessions remain
+      // drafts until explicitly saved, even when a local name matches.
+      const state=await unpackProject(file,signal)
+      signal.throwIfAborted()
+      dialog.close()
+      if(!await canReplace()) return
+      if(library.open) library.close()
+      openState(state)
+      forget()
+      drafts.changed()
+    } else {
+      const state=action==='saved'?await selectedState(signal):snapshot()
+      const blob=await packProject(state,signal)
+      signal.throwIfAborted()
+      const link=document.createElement('a')
+      link.download=projectFilename(state.name)
+      link.href=URL.createObjectURL(blob)
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+      if(library.open) $('storage').textContent='Exported '+link.download
+      else hint('Exported '+link.download)
+    }
+  } catch(error) {
+    dialog.close()
+    if(!signal.aborted) details(openingFile?'Cannot open project':'Cannot export project',error.message)
+  } finally {
+    dialog.close()
+    dialog.oncancel=dialog.querySelector('form').onsubmit=null
+    loading=false
+    $('projects').disabled=false
+  }
+}
 document.addEventListener('input',e=>{
   if(e.target.matches('#name,#master,.track input,.strip input')) drafts.changed()
 })
@@ -1550,7 +1633,12 @@ menuBar(()=>{
   ]
   const canMix=!busy && duration()<=600 && tracks.some(t=>!t.mute && (t.solo || !tracks.some(x=>x.solo)))
   return {
-    File:[click('Projects','projects'),click('Import Audio','import'),['Quick Convert',()=>quick(),null,busy],['Save a Copy',saveCopy,'Ctrl+S',!track || $('projects').disabled],null,click('Export Audio','export')],
+    File:[
+      click('Projects','projects'),['Open Project',pickProject,'Ctrl+O',busy || $('projects').disabled],
+      ['Save a Copy',saveCopy,'Ctrl+S',!track || $('projects').disabled],
+      ['Export Project',()=>projectTask('current'),null,!track || busy || $('projects').disabled],null,
+      click('Import Audio','import'),click('Export Audio','export'),['Quick Convert',()=>quick(),null,busy]
+    ],
     Edit:[click('Undo','undo','Ctrl+Z'),click('Redo','redo','Ctrl+Shift+Z'),null,click('Split','split','S'),click('Trim to Selection','trim','T'),click('Duplicate','copy','Ctrl+D'),click('Delete','remove','Del')],
     Select:[
       selectAll,['None',()=>seek(cursor),null,!range],null,

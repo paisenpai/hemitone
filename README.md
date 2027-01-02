@@ -138,7 +138,17 @@ When **Update ready** appears, save your project, close all Hemitone windows and
 | Reuse an effect | Select another passage and press **Ctrl+R** to repeat the last settings. |
 | Save an editable copy | Press **Ctrl+S**. Reopen it from **Projects** in the same browser. |
 
-Hemitone autosaves edits in this browser. After a crash, reopen the same site and choose **Restore** to resume the last completed autosave. **Ctrl+S** saves a separate named copy. Clearing site data can erase both. Export a file to keep a playable copy outside the browser.
+## Projects
+
+To move an editable session to another device, choose **File → Export Project**. Drop the downloaded `.hemitone` file onto the editor or choose **File → Open Project** (Ctrl+O). The file includes the timeline, mixer settings, tempo, selection and audio. No original recordings or network connection are needed once the editor is available offline.
+
+**Before sharing**, remember that a project contains full source audio for its clips, including trimmed sections and muted tracks. For just the audible mix, use **Export Audio**. Project audio is stored as uncompressed 32-bit samples, so a project can be larger than the imported files. Clips that share a source store its audio once.
+
+Open **Projects** to search by name, filter by folder or browse starred copies. Use the pencil to rename a saved project or move it to a folder. Enter a new folder name to create one, or clear the field to remove the assignment. The export button beside a saved project downloads that version without changing the open editor. Folders and stars stay on this device.
+
+Opening a project file leaves existing saved copies intact, even with the same name. Press **Ctrl+S** to keep a copy in this browser.
+
+Hemitone autosaves edits in this browser. After a crash, reopen the same site and choose **Restore** to resume the last completed autosave. Clearing site data can erase saved projects and recovery copies.
 
 **Projects → Audio files** lists up to 100 recent imports. Hemitone keeps up to 24 MiB of original audio in this browser, separate from saved projects and recovery data. If a copy no longer fits, its name and waveform stay in the list. Open a project containing the original audio or use **Locate file** to select a matching backup, even if it was renamed. Removing an entry leaves your projects and disk files alone.
 
@@ -177,7 +187,7 @@ The desktop previews use separate local storage from the website. The desktop wo
 
 ### Compatibility checks
 
-Run `npm run test:quick-long` for the two-hour conversion boundary. Run `npm test` for the browser suite, including keyboard focus, accessibility tree values and emulated touch gestures. The mobile test estimates RGBA storage for the background and waveform canvases only. Physical devices and screen readers need separate testing.
+Run `npm run test:projects` for portable files, library organization and cross-profile checks. Run `npm run test:quick-long` for the two-hour conversion boundary. Run `npm test` for the browser suite, including keyboard focus, accessibility tree values and emulated touch gestures. The mobile test estimates RGBA storage for the background and waveform canvases only. Physical devices and screen readers need separate testing.
 
 Run `npm run test:pwa` with Chrome installed to install a temporary local app, verify an update across standalone launches and uninstall the test app. Run `npm run test:recording` for a simulated ten-second take. With headphones connected, `node tests/recording.mjs --real-mic` uses the default microphone and 2% app monitoring in a disposable Edge profile. It reports timing and peak level without exporting audio. A single short take includes recorder startup and codec padding, so it cannot establish long-term drift. Run `npm run test:drift` to compare 12 synthetic markers over 55 seconds without using the microphone. This checks recorder and decoder timing independently of physical audio hardware.
 

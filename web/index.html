@@ -117,6 +117,7 @@
 <dialog id="library" aria-labelledby="libraryTitle">
 <div class="library-head">
 <h2 id="libraryTitle">Projects</h2>
+<button id="importProject" data-i="folder" title="Open project file"><span>Open file</span></button>
 <button id="new" data-i="plus">New</button>
 <button id="saveProject" class="primary">Save a copy</button>
 <button id="leave" title="Close projects" data-i="close"></button>
@@ -125,6 +126,10 @@
 <button data-i="recent">Recent</button>
 <button data-i="star">Starred</button>
 <button data-i="audio">Audio files</button>
+</div>
+<div class="library-filters">
+<input id="findProject" type="search" placeholder="Search" aria-label="Search projects">
+<select id="projectFilter" aria-label="Filter by folder"><option value="">All folders</option></select>
 </div>
 <div id="browse">
 <div id="rail" role="listbox" aria-label="Saved items" tabindex="0" autofocus><div id="saved"></div></div>
@@ -135,6 +140,8 @@
 <div class="buttons">
 <button class="primary" id="openItem">Open</button>
 <button id="favorite" title="Star project" data-i="star"></button>
+<button id="editProject" title="Rename or move project" data-i="edit"></button>
+<button id="exportProject" title="Export saved project" data-i="export"></button>
 <button id="deleteItem" title="Delete saved copy" data-i="remove"></button>
 </div>
 </div>
@@ -142,7 +149,23 @@
 </div>
 <div class="library-foot"><span id="storage" role="status"></span><span id="instructions">← → Collections &nbsp; ↑ ↓ Browse &nbsp; Enter Open</span></div>
 </dialog>
+<input hidden type="file" accept=".hemitone" id="projectFile">
+<dialog id="projectTask" aria-labelledby="taskName">
+<h2 id="taskName"></h2>
+<p id="projectContents">Project files include muted tracks and trimmed audio.</p>
+<form method="dialog"><button autofocus>Cancel</button></form>
+</dialog>
 <input id="relink" type="file" hidden>
+<dialog id="organize" aria-labelledby="organizeTitle">
+<form>
+<h2 id="organizeTitle">Rename or move project</h2>
+<label>Project name<input id="projectTitle" maxlength="80" autofocus autocomplete="off"></label>
+<label>Folder<input id="projectFolder" maxlength="48" list="folderNames" placeholder="No folder" autocomplete="off"></label>
+<datalist id="folderNames"></datalist>
+<p id="editError" role="alert"></p>
+<div class="buttons"><button type="button" id="cancelEdit">Cancel</button><button class="primary">Save</button></div>
+</form>
+</dialog>
 <dialog id="removeCopy" aria-labelledby="removeTitle" aria-describedby="removeName removeNote">
 <h2 id="removeTitle"></h2>
 <div id="removeName"></div>
@@ -211,7 +234,8 @@
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle"><h2 id="guideTitle">Editor shortcuts</h2>
 <p>Drag a header between tracks. Drag a waveform edge to trim or restore audio. The white dots control fades.</p>
-<pre>Ctrl S         Save a project copy
+<pre>Ctrl O         Open a project file
+Ctrl S         Save a project copy
 Ctrl R         Repeat last effect
 Ctrl A         Select entire project
 Space          Play / pause

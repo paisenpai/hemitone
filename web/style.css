@@ -345,14 +345,27 @@ body:has(#empty:not([hidden])){
   background:radial-gradient(ellipse 85% 100% at 95% 46%,#75051f66,transparent),
     radial-gradient(ellipse 65% 44% at 0 46%,#9b0a232e,transparent),#110e14f5;
 }
-#library[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+#library[open]{display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
 .library-head,.library-foot,.categories,#browse,#saved [role=option],#noItems{
   display:flex;align-items:center
 }
 .library-head{padding:24px 30px;gap:10px}
 .library-head h2{margin:0 auto 0 0;font-size:24px;letter-spacing:-.6px}
-#leave,#favorite,#deleteItem{width:38px;flex:none;padding:0}
+#leave,#favorite,#deleteItem,#editProject,#exportProject{width:38px;flex:none;padding:0}
 #leave{margin-left:8px}
+.library-filters{display:flex;gap:10px;justify-content:center;margin:16px 24px 0}
+.library-filters input,#organize input{
+  border:1px solid #ffffff2b;background:#130c1288;border-radius:13px;color:white;
+  height:38px;padding:0 12px;min-width:0;font:inherit
+}
+.library-filters input{flex:1;max-width:350px;font-size:14px}
+.library-filters input::placeholder,#organize input::placeholder{color:#c8b8c0}
+#projectFilter{width:38%;min-width:0;max-width:198px;text-overflow:ellipsis}
+#organize label{display:grid;gap:8px;grid-template-columns:100%;font-size:14px}
+#organize input{font-size:16px}
+#organize .buttons{margin-top:22px}
+#editError:empty{display:none}
+#editError{color:#ff979f}
 .categories{justify-content:center;gap:0;position:relative}
 .categories button{
   background:none;box-shadow:none;border:0;border-radius:0;color:#b5a7b0;
@@ -387,12 +400,12 @@ body:has(#empty:not([hidden])){
   display:block;border:none;font-size:21px;letter-spacing:-.45px;font-weight:600;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0;margin:0
 }
-#saved small{display:block;margin:5px 0 0;letter-spacing:.1px;font-size:12px;color:#d4bec6}
+#saved small{display:block;margin:5px 0 0;letter-spacing:.1px;font-size:12px;color:#d4bec6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #preview{width:40%;min-width:0}
 #itemName{font-size:21px;font-weight:600;margin-bottom:20px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #overview{width:100%;display:block;filter:drop-shadow(0 3px 12px #ff00353d)}
 #summary{color:#dfd0d6;margin:20px 0;font-size:14px;min-height:20px}
-#preview .buttons{justify-content:flex-start}
+#preview .buttons{justify-content:flex-start;gap:7px}
 #removeCopy{width:min(400px,92vw);background:linear-gradient(145deg,#321821,#191419 70%);border:1px solid #ffffff24}
 #removeCopy::backdrop{background:#08040785;backdrop-filter:blur(5px)}
 #removeCopy h2{font-size:21px;margin-bottom:14px}
@@ -400,7 +413,7 @@ body:has(#empty:not([hidden])){
 #removeNote{color:#d1bec6;line-height:1.5;margin:8px 0 24px}
 #removeCopy button{min-width:92px}
 #removeCopy button:focus-visible{outline:2px solid #ffabb6;outline-offset:3px}
-#openItem{min-width:110px}
+#openItem{min-width:0;flex:1;max-width:110px;padding:0 6px}
 #favorite[aria-pressed=true] svg{fill:currentColor}
 #noItems{flex-direction:column;justify-content:center;width:100%;gap:18px}
 #noItems svg{width:54px;height:54px;color:#ff6071;stroke-width:1.3}
@@ -420,6 +433,11 @@ body:has(#empty:not([hidden])){
   .library-head{padding:17px 12px;gap:6px}
   .library-head h2{font-size:18px}
   .library-head button{font-size:12px;gap:4px;padding:0 10px}
+  #importProject{padding:0;width:34px}
+  #importProject span{display:none}
+  .library-filters{margin:10px 12px 0;gap:6px}
+  .library-filters input{font-size:16px}
+  #projectFilter{padding:0 6px}
   #leave{margin-left:0;width:34px}
   #new svg,#instructions{display:none}
   .categories button{height:68px;gap:5px;font-size:12px;flex-basis:31%;transform:none}
@@ -437,12 +455,22 @@ body:has(#empty:not([hidden])){
   #itemName{display:none}
   #library{height:96dvh}
   .library-head{padding:6px 12px}
+  .library-filters{margin-top:4px}
+  .library-filters input,#projectFilter{height:32px}
+  #noItems{gap:8px}
+  #noItems svg{display:none}
   .categories button{height:38px;flex-direction:row;gap:6px}
   .categories button svg{width:17px;height:17px}
   #saved{--step:64px}
   .library-foot{padding:5px 12px}
   #overview{height:45px}
   #summary{margin:6px 0}
+}
+@media(max-width:365px){
+  .library-head{padding-inline:8px;gap:4px}
+  .library-head button{padding-inline:6px}
+  .library-head h2{font-size:16px}
+  #preview .buttons{gap:5px}
 }
 @media(min-width:900px){
   #projects{width:auto;gap:7px;padding:0 10px}

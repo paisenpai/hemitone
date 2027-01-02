@@ -50,6 +50,18 @@ export async function confirmAction(title,name,note,action) {
 const stamp=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
 const starsKey=database+'.starred'
 const keyOf=item=>JSON.stringify(item.id)
+// The compound key includes the original name. Keep it stable for stars and
+// selection, and avoid rewriting hundreds of MiB of audio for a title edit.
+const infoKey=item=>database+'.project.'+keyOf(item)
+function listing(id) {
+  const item={id,file:false,name:id[1],date:stamp.format(id[0]),folder:''}
+  try {
+    const info=JSON.parse(localStorage.getItem(infoKey(item)))
+    if(typeof info?.name==='string' && info.name.trim()) item.name=info.name
+    if(typeof info?.folder==='string') item.folder=info.folder
+  } catch { /* A legacy snapshot remains usable without its display metadata. */ }
+  return item
+}
 const audioLimit=24*1024**2
 // Bound the extra memory used to identify large files. A renamed copy can
 // be relinked, but a different recording of the same size cannot.
@@ -151,10 +163,24 @@ function preview({tracks}) {
 export function projects(snapshot,load,pause,restore,clean,reuse) {
   const library=$('library'),rail=$('rail'),saved=$('saved'),saveAs=$('saveAs')
   const tabs=[...library.querySelectorAll('.categories button')]
+  const search=$('findProject'),filter=$('projectFilter'),organize=$('organize')
+  const folders=()=>[...new Set(items.map(item=>item.folder).filter(Boolean))].sort((a,b)=>a.localeCompare(b))
+  function folderOptions() {
+    const previous=filter.value,names=folders()
+    filter.replaceChildren(new Option('All folders',''))
+    if(names.length) {
+      filter.add(new Option('No folder','-'))
+      for(const name of names) filter.add(new Option(name,'/'+name))
+    }
+    filter.value=previous
+    if(filter.selectedIndex<0) filter.selectedIndex=0
+    $('folderNames').replaceChildren(...names.map(name=>new Option(name,name)))
+  }
   let db,items=[],entries=[],category=0,index=0,token=0,timer,stars=new Set(),busy=false
-  let lastSaved
+  let lastSaved,lastKey
   // Dirty checks must not keep decoded audio alive after its undo entry expires.
-  function remember() {
+  function remember(key) {
+    lastKey=key
     clean()
     lastSaved=snapshot()
     for(const track of lastSaved.tracks) track.clips=new WeakRef(track.clips)
@@ -164,14 +190,15 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
   const close=()=>library.close()
   const selected=()=>entries[index]
   const files=()=>category===2
-  function canReplace() {
-    const state=snapshot()
-    if(!state.tracks.length) return true
-    const same=lastSaved && state.name===lastSaved.name && state.master===lastSaved.master &&
+  function unchanged(state) {
+    return lastSaved && state.name===lastSaved.name && state.master===lastSaved.master &&
       JSON.stringify(state.timing)===JSON.stringify(lastSaved.timing) &&
       state.tracks.length===lastSaved.tracks.length && state.tracks.every((track,i)=>
         Object.keys(track).every(k=>track[k]===(k==='clips'?lastSaved.tracks[i].clips.deref():lastSaved.tracks[i][k])))
-    return same || confirmAction('Leave without saving?',state.name,
+  }
+  function canReplace() {
+    const state=snapshot()
+    return !state.tracks.length || unchanged(state) || confirmAction('Leave without saving?',state.name,
       'Your unsaved edits will be lost. Cancel to keep editing or save a copy.','Leave')
   }
   function focusEntry(next) {
@@ -189,7 +216,7 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
     }
     $('storage').textContent=(index+1)+' / '+entries.length
     $('itemName').textContent=$('itemName').title=item.name
-    $('favorite').hidden=files()
+    $('favorite').hidden=$('editProject').hidden=$('exportProject').hidden=files()
     $('deleteItem').title=files()?'Remove from Audio files':'Delete saved project'
     $('deleteItem').setAttribute('aria-label',$('deleteItem').title)
     $('favorite').setAttribute('aria-pressed',String(stars.has(keyOf(item))))
@@ -218,22 +245,31 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
       } catch(e) {if(token===current) report(e)}
     },120)
   }
-  function show(next=category) {
+  function show(next=category,retainFocus=false) {
     clearTimeout(timer)
     token++
+    const wasFiles=files()
     category=(next+tabs.length)%tabs.length
+    if(wasFiles!==files()) search.value=''
+    search.setAttribute('aria-label',files()?'Search audio files':'Search projects')
+    filter.hidden=files() || filter.options.length===1
     library.style.setProperty('--collection',String(category))
     tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===category)))
-    entries=items.filter(item=>item.file===files() && (category!==1 || stars.has(keyOf(item))))
+    const query=search.value.trim().toLowerCase()
+    const folder=files()?'':filter.value
+    entries=items.filter(item=>item.file===files() && (category!==1 || stars.has(keyOf(item))) &&
+      (!folder || (folder==='-'?!item.folder:'/'+item.folder===folder)) &&
+      item.name.toLowerCase().includes(query))
     saved.replaceChildren()
     rail.removeAttribute('aria-activedescendant')
     $('preview').hidden=rail.hidden=!entries.length
     $('noItems').hidden=!!entries.length
     $('storage').textContent=''
     if(!entries.length) {
-      $('noItems').querySelector('h3').textContent=['No saved projects','No starred projects','No saved audio files'][category]
-      $('firstAction').textContent=category===1?'View recent':category===0 && snapshot().tracks.length?'Save current project':'Import audio'
-      tabs[category].focus()
+      const filtered=query || folder
+      $('noItems').querySelector('h3').textContent=filtered?'No matches':['No saved projects','No starred projects','No saved audio files'][category]
+      $('firstAction').textContent=filtered?'Clear filters':category===1?'View recent':category===0 && snapshot().tracks.length?'Save current project':'Import audio'
+      if(!retainFocus) tabs[category].focus()
       return
     }
     entries.forEach((item,i)=>{
@@ -247,7 +283,7 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
       const title=document.createElement('strong')
       title.textContent=title.title=item.name
       const sub=document.createElement('small')
-      sub.textContent=item.date
+      sub.textContent=item.folder?item.folder+' · '+item.date:item.date
       text.append(title,sub)
       row.append(mark,text)
       row.onclick=()=>{
@@ -258,12 +294,13 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
       saved.append(row)
     })
     focusEntry(entries.findIndex(item=>keyOf(item)===positions[category]))
-    rail.focus({preventScroll:true})
+    if(!retainFocus) rail.focus({preventScroll:true})
   }
+  search.oninput=filter.onchange=()=>show(category,true)
   async function refresh() {
     db ??= await connect()
     const keys=await transact(db,'projects','getAllKeys')
-    const list=keys.reverse().map(id=>({id,file:false,name:id[1],date:stamp.format(id[0])}))
+    const list=keys.reverse().map(listing)
     const sources=new Map(snapshot().tracks.flatMap(t=>t.clips.filter(c=>c.sourceKey).map(c=>[c.sourceKey,c])))
     const ids=await transact(db,'files','getAllKeys')
     for(const id of ids.reverse()) {
@@ -273,12 +310,37 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
         relink:file.recent && !file.blob && !sources.has(file.key),source:sources.get(file.key)})
     }
     items=list
+    folderOptions()
     try { stars=new Set(JSON.parse(localStorage.getItem(starsKey)||'[]')) } catch {stars=new Set()}
     show()
   }
   function lock(value) {
     busy=value
-    library.querySelectorAll('button').forEach(el=>el.disabled=value)
+    library.querySelectorAll('button,input,select').forEach(el=>el.disabled=value)
+  }
+  function projectState({sources,...data},name,forExport=false) {
+    const size=sources.reduce((n,source)=>n+source.planes.reduce((sum,p)=>sum+p.byteLength,0),0)
+    if(size>512*1024**2) throw Error('Project exceeds 512 MiB of decoded audio.')
+    const buffers=sources.map(({rate,planes})=>{
+      const format={sampleRate:rate,length:planes[0].length,numberOfChannels:planes.length}
+      // Read saved PCM directly for export. Only the editor needs a second
+      // copy in a playable AudioBuffer.
+      if(forExport) return {...format,copyFromChannel(target,channel,start) {
+        target.set(planes[channel].subarray(start,start+target.length))
+      }}
+      const buffer=new AudioBuffer(format)
+      planes.forEach((p,i)=>buffer.copyToChannel(p,i))
+      return buffer
+    })
+    return {...data,name,tracks:mapClips(data.tracks,t=>({...t,buffer:buffers[t.buffer]}))}
+  }
+  async function selectedState(signal) {
+    const item=selected()
+    if(!item || item.file) throw Error('Select a saved project.')
+    const data=await transact(db,'projects','get',item.id)
+    signal.throwIfAborted()
+    if(!data) throw Error('Saved project unavailable.')
+    return projectState(data,item.name,true)
   }
   async function openItem() {
     if(busy || !selected()) return
@@ -314,21 +376,52 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
         else throw Error('File unavailable. Reopen Projects to locate a copy.')
       }
       else {
-        const size=data.sources.reduce((n,source)=>n+source.planes.reduce((sum,p)=>sum+p.byteLength,0),0)
-        if(size>512*1024**2) throw Error('Project exceeds 512 MiB of decoded audio.')
-        const buffers=data.sources.map(({rate,planes})=>{
-          const buffer=new AudioBuffer({sampleRate:rate,length:planes[0].length,numberOfChannels:planes.length})
-          planes.forEach((p,i)=>buffer.copyToChannel(p,i))
-          return buffer
-        })
-        restore({...data,tracks:mapClips(data.tracks,t=>({...t,buffer:buffers[t.buffer]}))})
-        remember()
+        restore(projectState(data,item.name))
+        remember(keyOf(item))
       }
       close()
     } catch(e) {report(e)}
     finally {lock(false)}
   }
   $('openItem').onclick=openItem
+  $('editProject').onclick=()=>{
+    const item=selected()
+    if(!item || item.file || busy) return
+    $('editError').textContent=''
+    $('projectTitle').value=item.name
+    $('projectFolder').value=item.folder
+    organize.showModal()
+    $('projectTitle').select()
+  }
+  $('cancelEdit').onclick=()=>organize.close()
+  organize.querySelector('form').onsubmit=e=>{
+    e.preventDefault()
+    const item=selected(),name=$('projectTitle').value.trim()
+    if(!name) return $('editError').textContent='Enter a project name.'
+    const value=$('projectFolder').value.trim()
+    const folder=folders().find(f=>f.toLowerCase()===value.toLowerCase())||value
+    try {
+      localStorage.setItem(infoKey(item),JSON.stringify({name,folder}))
+    } catch {
+      $('editError').textContent='Unable to save changes. Check browser storage.'
+      return
+    }
+    if(lastSaved && lastKey===keyOf(item) && name!==lastSaved.name) {
+      if($('name').value===lastSaved.name) {
+        const wasClean=unchanged(snapshot())
+        $('name').value=name
+        if(wasClean) clean()
+        else $('name').dispatchEvent(new Event('input',{bubbles:true}))
+      }
+      lastSaved.name=name
+    }
+    if(item.folder!==folder) filter.value=''
+    if(!name.toLowerCase().includes(search.value.trim().toLowerCase())) search.value=''
+    Object.assign(item,{name,folder})
+    folderOptions()
+    organize.close()
+    show()
+  }
   $('favorite').onclick=()=>{
     const key=keyOf(selected())
     const updated=new Set(stars)
@@ -352,14 +445,21 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
       const neighbor=entries[index+1]||entries[index-1]
       positions[category]=neighbor?keyOf(neighbor):null
       items=items.filter(x=>x!==item)
-      if(!item.file) lastSaved=null
+      if(!item.file) {
+        if(lastKey===keyOf(item)) lastSaved=lastKey=null
+        try {
+          localStorage.removeItem(infoKey(item))
+          if(stars.delete(keyOf(item))) localStorage.setItem(starsKey,JSON.stringify([...stars]))
+        } catch { /* The snapshot is already deleted. */ }
+        folderOptions()
+      }
       show()
     } catch(e) {report(e)}
     finally {lock(false)}
   }
   $('leave').onclick=close
   library.oncancel=e=>{if(busy)e.preventDefault()}
-  library.onclose=()=>{clearTimeout(timer);token++;items=[];entries=[]}
+  library.onclose=()=>{clearTimeout(timer);token++;items=[];entries=[];search.value=filter.value=''}
   $('projects').onclick=async()=>{
     pause()
     saved.replaceChildren()
@@ -379,7 +479,11 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
     close()
   }
   $('firstAction').onclick=()=>{
-    if(category===1) show(0)
+    if(search.value.trim() || (!files() && filter.value)) {
+      search.value=filter.value=''
+      show()
+    }
+    else if(category===1) show(0)
     else if(category===0 && snapshot().tracks.length) saveCopy()
     else {close();$('files').click()}
   }
@@ -409,9 +513,10 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
       const created=Date.now()
       await transact(db,'projects','add',{...state,name,sources,tracks,created})
       $('name').value=name
-      remember()
       positions[0]=JSON.stringify([created,name])
+      remember(positions[0])
       category=0
+      search.value=filter.value=''
       saveAs.close()
       if(library.open) {
         lock(true)
@@ -433,7 +538,7 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
   })
   tabs.forEach((tab,i)=>tab.onclick=()=>show(i))
   library.onkeydown=e=>{
-    if(busy) return
+    if(busy || e.target===filter || e.target===search) return
     const action={
       ArrowLeft:()=>show(category-1),ArrowRight:()=>show(category+1),
       ArrowUp:()=>focusEntry(index-1),ArrowDown:()=>focusEntry(index+1),
@@ -482,5 +587,5 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
     }
     area.onpointercancel=()=>area.onpointermove=area.onpointerup=area.onpointercancel=null
   }
-  return saveCopy
+  return {saveCopy,canReplace,selectedState,forget:()=>{lastSaved=null;lastKey=null}}
 }
