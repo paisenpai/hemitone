@@ -38,7 +38,7 @@ Work on the first three milestones runs in parallel. The editor and CLI share lo
 1. **Audio editing** — Reduce steady background noise, change pitch without changing duration, and change tempo while preserving pitch. Test selections, stereo alignment, timing, undo and batch edits.
 2. **Quick Convert** — Add output formats, presets for voice, music, video and archiving, and estimated file sizes before conversion. Keep unsupported codecs out of the browser picker. Support two-hour files, a wider queue with a liquid fill inside each download button, per-file settings and individual or ZIP downloads. Verify the 120-minute boundary with npm run test:quick-long.
 3. **Professional tools** — Plot frequency spectra, inspect spectrograms, and normalize perceived loudness. Provide CLI analysis and export options for scripts and agents.
-4. **Project management** — Add portable project import and export, renaming and organization. Cover missing sources, duplicate names and round trips between devices.
+4. **Project management** — Open, drop and export self-contained .hemitone files. Rename, search, star and group local copies in folders. Run `npm run test:projects` for integrity, duplicate names and a round trip between isolated browser profiles without original audio. Verify transfers on physical devices when available.
 
 Use Hemitone dialogs for confirmations, keep ribbon labels free of trailing dots and distinguish local processing from any future URL download feature.
 
