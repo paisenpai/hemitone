@@ -71,12 +71,16 @@ try {
   // A click alone can scroll an offscreen control into view.
   for(const [width,height] of [[320,568],[568,320],[1050,720]]) {
     await page.setViewportSize({width,height})
-    const visible=await page.getByRole('button',{name:'Quick convert',exact:true}).evaluate(button=>{
+    const {visible,offset}=await page.getByRole('button',{name:'Quick convert',exact:true}).evaluate(button=>{
       const r=button.getBoundingClientRect()
-      return r.top>=0 && r.left>=0 && r.bottom<=innerHeight && r.right<=innerWidth &&
+      const icon=button.querySelector(':scope > svg').getBoundingClientRect()
+      const copy=button.querySelector('#quickLabel').parentElement.getBoundingClientRect()
+      const visible=r.top>=0 && r.left>=0 && r.bottom<=innerHeight && r.right<=innerWidth &&
         button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+      return {visible,offset:(icon.left+copy.right-r.left-r.right)/2}
     })
     assert.ok(visible,'Quick convert must be immediately accessible at '+width+'×'+height)
+    assert.ok(Math.abs(offset)<=1,'Quick convert icon and text off center by '+offset+'px at '+width+'×'+height)
   }
   await page.click('#quick')
   await page.setInputFiles('#quickFiles',[wav,bad])

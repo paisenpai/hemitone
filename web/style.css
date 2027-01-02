@@ -674,12 +674,18 @@ body header #record[aria-pressed=true] span{display:inline;font-variant-numeric:
   header:has(#listen:not([hidden])) #inputMeter{flex:1}
 }
 .quickHead,.quickOptions,#queue li{display:flex;align-items:center;gap:10px}
-#quick{pointer-events:auto;width:94%;height:78px;margin-top:24px;padding:0 18px;gap:14px;text-align:left;border-radius:23px}
+#quick{
+  position:relative;pointer-events:auto;width:94%;height:82px;margin-top:24px;padding:0 18px;
+  justify-content:center;gap:14px;text-align:center;border-radius:23px;color:white;
+  background:radial-gradient(ellipse at 50% 0%,#ff52655c,transparent 74%),linear-gradient(165deg,#e31029,#b30019 65%,#900014);
+  border:1px solid #ff738188;
+  box-shadow:inset 0 1px 1px #ffdfdf80,inset 0 -2px 5px #55000c66,0 6px 22px #ec002b45
+}
 #quick>svg{flex:none}
-#quick>svg:first-child{width:40px;height:40px;padding:9px;border-radius:50%;background:#45000e38;border:1px solid #fff4}
-#quick>svg:last-child{margin-left:auto}
-#quickLabel{display:block;font-size:19px;font-weight:700;letter-spacing:-.4px}
-#quickHint{display:block;font-size:12px;font-weight:500;color:#fff4f5;margin-top:3px}
+#quick>svg:first-child{width:44px;height:44px;padding:10px;border-radius:50%;background:#ffffff1c;border:1px solid #ffffff61;box-shadow:inset 0 1px 2px #fff3}
+#quick>svg:last-child{position:absolute;right:16px}
+#quickLabel{display:block;font-size:22px;font-weight:700;letter-spacing:-.55px}
+#quickHint{display:block;font-size:13px;font-weight:500;color:#fff4f5;margin-top:2px}
 #quickPick:hover{background:#ffffff20}
 #converter{width:min(930px,94vw);max-height:92dvh;background:linear-gradient(145deg,#4614218a,transparent 55%),#19151bf2}
 .quickHead{justify-content:space-between}
@@ -744,9 +750,10 @@ body header #record[aria-pressed=true] span{display:inline;font-variant-numeric:
 @media(max-width:440px),(max-height:530px){
   .quickOptions{gap:6px}
   #quick{width:100%;height:68px;padding:0 12px;gap:9px;margin-top:18px}
-  #quickLabel{font-size:17px}
-  #quickHint{font-size:11px}
-  #quick>svg:first-child{width:34px;height:34px;padding:7px}
+  #quickLabel{font-size:19px}
+  #quickHint{font-size:12px}
+  #quick>svg:first-child{width:38px;height:38px;padding:8px}
+  #quick>svg:last-child{right:10px}
   #converter{padding:17px}
   .quickOptions select{padding:0 3px;font-size:12px}
 }
