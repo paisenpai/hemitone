@@ -171,7 +171,15 @@ export function initLinks({load,quick,canOpen}) {
       if(job.signal.aborted) break
       row.show('working')
       row.row.scrollIntoView({block:'nearest'})
-      status.textContent='Downloading '+(i+1)+' of '+todo.length
+      let announced=-1
+      const announce=percent=>{
+        const step=Math.floor(percent/25)*25
+        if(step!==announced) {
+          announced=step
+          status.textContent='Track '+(i+1)+' of '+todo.length+' · '+step+'% · '+row.track
+        }
+      }
+      announce(0)
       try {
         if(remaining<=0) throw Error('Import up to 512 MiB at a time.')
         const file=await download(url.value.trim(),{
@@ -179,6 +187,7 @@ export function initLinks({load,quick,canOpen}) {
           maxBytes:remaining,maxSeconds:maxSeconds(),signal:job.signal,
           onProgress:percent=>{
             if(job.signal.aborted) return
+            announce(percent)
             const value=Math.floor(percent)+'%'
             row.progress.style.setProperty('--fill',value)
             row.progress.textContent=percent>=100?'Preparing':value
@@ -188,15 +197,16 @@ export function initLinks({load,quick,canOpen}) {
         if(file.size>remaining) throw Error('Import up to 512 MiB at a time.')
         remaining-=file.size
         row.file=file
-        row.show('done')
+        row.show('done',file.coverUnavailable?'Cover art was unavailable.':'')
       } catch(e) {
         row.show('failed',job.signal.aborted?'Canceled':e.message)
       }
     }
     controller=null
     busy(false)
-    if(ready().length===selected().length) return openReady()
-    status.textContent=(job.signal.aborted?'Canceled · ':'')+ready().length+' of '+selected().length+' ready'
+    const missing=ready().filter(r=>r.file.coverUnavailable).length
+    if(ready().length===selected().length && !missing) return openReady()
+    status.textContent=(job.signal.aborted?'Canceled · ':'')+ready().length+' of '+selected().length+' ready'+(missing?' · No cover art for '+missing:'')
     run.textContent='Retry'
     todo.find(r=>!r.file)?.row.scrollIntoView({block:'nearest'})
     ;(proceed.hidden?run:proceed).focus()

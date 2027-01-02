@@ -27,8 +27,8 @@ const local=await startCompanion(0,{
     const path=join(directory,'test.wav')
     execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=440:duration=1',path])
     const cover=join(directory,'cover.jpg')
-    if(artwork) writeFileSync(cover,Buffer.from([255,216,255,217]))
-    return {path,...(artwork?{cover}:{})}
+    if(artwork && !url.endsWith('noart')) writeFileSync(cover,Buffer.from([255,216,255,217]))
+    return {path,...(artwork && !url.endsWith('noart')?{cover}:{})}
   }
 })
 const {origin,hash}=new URL(local.url)
@@ -87,6 +87,14 @@ try {
   assert.ok(await page.locator('#queue .editTags.marked').count())
   await click('quickRun')
   await page.waitForSelector('#queue .fileSave:enabled')
+  await click('quickClear')
+  await click('quickLink')
+  await preview('noart')
+  await page.check('#linkArt')
+  await click('linkRun')
+  await page.waitForFunction(()=>document.querySelector('#linkStatus').textContent.includes('No cover art'))
+  await click('linkContinue')
+  await page.waitForSelector('#queue li')
   await click('quickClear')
   await click('quickLink')
   await preview('wait')

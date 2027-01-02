@@ -34,7 +34,7 @@ An installed CLI can use `hemitone serve`. Open the full private address printed
 
 Choose **From link** on the home screen or in Quick Convert. Paste a public HTTP(S) link, enable Playlist if needed and select **Preview**. Choose tracks, source quality and the editor or Quick Convert. Quick Convert can request MP3 cover art when available. Import runs one track at a time. Cancel stops the current download. Completed tracks can still be opened after a partial failure. The editor accepts up to 20 minutes per track and Quick Convert up to 120 minutes. A preview lists up to 50 items.
 
-The local companion listens on loopback only. Keep the printed session link private. Source links and temporary media are not sent to Hemitone servers. yt-dlp may contact the provider and its media hosts. Private or login-protected media and live streams are unsupported. Large sources are limited to 512 MiB, with up to 256 MiB per browser transfer and 512 MiB per queue.
+The local companion listens on loopback only. Keep the printed session link private. Source links and temporary media are not sent to Hemitone servers. yt-dlp may contact the provider and its media hosts. Initial links and DNS results are checked for private addresses, but yt-dlp can follow redirects and media URLs independently. Use trusted providers. For stronger isolation, restrict network access for yt-dlp with your operating system firewall. Private or login-protected media and live streams are unsupported. Large sources are limited to 512 MiB, with up to 256 MiB per browser transfer and 512 MiB per queue.
 
 ### In the CLI
 

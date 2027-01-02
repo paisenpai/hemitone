@@ -86,5 +86,6 @@ export async function download(url,{index=null,quality='best',signal,onProgress,
   const name=(title||'Audio').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim().slice(0,120)
   const file=new File([blob.slice(0,size)],(name||'Audio')+'.flac',{type:'audio/flac'})
   if(coverSize) file.cover=new File([blob.slice(size)],'cover.jpg',{type:'image/jpeg'})
+  else if(artwork) file.coverUnavailable=true
   return file
 }
