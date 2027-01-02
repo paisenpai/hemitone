@@ -11,6 +11,9 @@
 <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="analysis.css">
+<link rel="stylesheet" href="convert.css">
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="transcribe.css">
 <header>
 <strong><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 5V35 M31 5V35 M2.5 16V24 M37.5 16V24 M9 20H13L16.5 14L21 27L25 18L27 20H31"/></svg>HEMITONE</strong>
 <button id="projects" title="Projects and saved files" data-i="folder"><span>Projects</span></button>
@@ -194,17 +197,18 @@
 <h2 id="parameterTitle"></h2>
 <label><span></span><input type="number" id="amount" aria-describedby="bounds" required></label>
 <p id="bounds"></p>
-<div class="buttons"><button id="dismiss" type="button">Cancel</button><button class="primary" id="apply">Apply</button></div>
+<div class="buttons"><button type="button" id="effectPreview" hidden>Preview</button><button id="dismiss" type="button">Cancel</button><button class="primary" id="apply">Apply</button></div>
 </form>
 </dialog>
 <dialog id="details" aria-labelledby="detailsTitle"><h2 id="detailsTitle"></h2><p></p><form method="dialog"><button>Close</button></form></dialog>
 <dialog id="converter" aria-labelledby="quickTitle">
 <div class="quickHead"><h2 id="quickTitle">Quick convert</h2><button id="quickClose" data-i="close" title="Close converter"></button></div>
-<input id="quickFiles" type="file" multiple hidden accept="audio/*,.wav,.aiff,.mp3,.m4a,.ogg,.opus,.flac,.aac,.webm">
-<button id="quickPick" data-i="import" autofocus>Drop files or choose audio</button>
+<input id="quickFiles" type="file" multiple hidden accept="audio/*,video/*,.wav,.aiff,.mp3,.m4a,.ogg,.opus,.flac,.aac,.webm,.mp4,.mov,.mkv,.m4v">
+<button id="quickPick" data-i="import" autofocus>Drop or choose audio or video</button>
 <fieldset id="quickDefaults"><legend>Apply to all</legend>
+<div id="presetActions"><button id="savePreset">Save preset</button><button id="deletePreset" hidden>Delete preset</button></div>
 <div class="quickOptions" id="quickPresetRow">
-<label>Preset<select id="quickPreset"><option value="">Custom</option><option value="voice">Voice</option><option value="music">Music</option><option value="archive">Archive</option><option value="video">Video</option></select></label>
+<label>Preset<select id="quickPreset"><option value="">Custom</option><option value="voice">Voice</option><option value="music">Music</option><option value="archive">Archive</option><option value="video">Video</option><optgroup id="savedPresets" label="Saved" hidden></optgroup></select></label>
 <label>Channels<select id="quickChannels"><option value="0">Original</option><option value="1">Mono</option><option value="2">Stereo</option></select></label>
 </div>
 <div class="quickOptions">
@@ -217,6 +221,28 @@
 <div class="quickHead"><span id="quickStatus" role="status" aria-atomic="true"><span id="quickSummary">No files selected</span><span id="quickFailure"></span></span><button id="quickClear" hidden>Clear</button></div>
 <span id="quickEstimate" hidden></span>
 <button id="quickRun" class="primary" aria-describedby="quickEstimate" disabled>Convert</button>
+</dialog>
+<dialog id="presetEditor" class="quickEditor" aria-labelledby="presetTitle">
+<form autocomplete="off">
+<h2 id="presetTitle">Save preset</h2>
+<label>Name<input id="presetName" maxlength="40" required autofocus></label>
+<p id="presetError" role="alert"></p>
+<div class="buttons"><button type="button" id="cancelPreset">Cancel</button><button class="primary">Save</button></div>
+</form>
+</dialog>
+<dialog id="tagEditor" class="quickEditor" aria-labelledby="tagHeading" aria-describedby="tagSource">
+<form autocomplete="off">
+<h2 id="tagHeading">MP3 tags</h2>
+<p id="tagSource"></p>
+<label>Title<input id="tagTitle" maxlength="240" autofocus></label>
+<label>Artist<input id="tagArtist" maxlength="240"></label>
+<label>Album<input id="tagAlbum" maxlength="240"></label>
+<input type="file" id="tagCover" accept="image/png,image/jpeg" hidden>
+<p id="coverHint">Cover art · JPEG or PNG, up to 5 MiB</p>
+<div id="coverInfo"><button id="pickCover" type="button" aria-describedby="coverHint coverName">Add cover</button><span id="coverName" role="status"></span><button id="removeCover" type="button" hidden>Remove cover</button></div>
+<p id="tagError" role="alert"></p>
+<div class="buttons"><button type="button" id="cancelTags">Cancel</button><button class="primary">Apply</button></div>
+</form>
 </dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
 <form>

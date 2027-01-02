@@ -1,3 +1,4 @@
+import {findSilence,editPoints} from './studio.js'
 import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
 import {exportAudio,exportMinutes} from './export.js'
 import {quickConvert,mediaDuration} from './quick.js'
@@ -94,9 +95,11 @@ const hint=(message,forPlayback=false)=>{
   $('hint').classList.toggle('ready',message==='Ready')
 }
 const timingDefaults={bpm:120,beats:4,beatUnit:4,division:'8',snap:false}
+const emptyStudio={markers:[],limiter:false}
+let studio=emptyStudio
 let timing={...timingDefaults}
 let drafts,opening=false
-const snapshot=()=>({tracks:tracks.map(t=>({...t})),active,cursor,range,name:$('name').value,master:$('master').value,timing:{...timing}})
+const snapshot=()=>({studio,tracks:tracks.map(t=>({...t})),active,cursor,range,name:$('name').value,master:$('master').value,timing:{...timing}})
 function useTiming(values) {
   timing={...timingDefaults,...values}
   for(const id of ['bpm','beats','beatUnit','division']) $(id).value=timing[id]
@@ -179,6 +182,7 @@ function restore(from,to) {
   ;({tracks,active,cursor,range}=state)
   $('name').value=state.name
   $('master').value=state.master
+  studio=state.studio??emptyStudio
   useTiming(state.timing)
   levels()
   draw()
@@ -219,6 +223,7 @@ function pause() {
   cancelAnimationFrame(playing.frame)
   for(const src of playing.sources) src.stop()
   playing.output.disconnect()
+  if(playing.final!==playing.output) playing.final.disconnect()
   document.querySelectorAll('.meter:not(#inputMeter)').forEach(el=>paintMeter(el,null))
   playing=null
   $('play').innerHTML=icon('play')
@@ -304,7 +309,7 @@ async function play() {
     const [from,to]=range || [0,duration()]
     if(cursor>=to || cursor<from) cursor=from
     const speed=playbackRate()
-    playing={...schedule(ctx,tracks,cursor,to,volume(),speed,true),from:cursor,to,speed}
+    playing={...schedule(ctx,tracks,cursor,to,volume(),speed,true,studio.limiter),from:cursor,to,speed}
   } catch {
     if(request===playRequest) hint('Audio unavailable. Tap Play to retry.',true)
     return
@@ -516,6 +521,17 @@ function drawRuler(span) {
     if(j%5) tick.className='minor'
     else tick.textContent=clock(j*unit/5).replace(unit<1?/00$/:/\.000$/,'')
     ticks.append(tick)
+  }
+  for(const [time,label] of studio.markers) {
+    if(time>duration()) break
+    const flag=document.createElement('button')
+    flag.className='marker'
+    flag.textContent=label
+    flag.title=clock(time)+' · '+label
+    flag.style.left=time*scale+'px'
+    flag.onpointerdown=e=>e.stopPropagation()
+    flag.onclick=()=>jump(time)
+    ticks.append(flag)
   }
 }
 let timelineWidth=0
@@ -848,6 +864,16 @@ function edit(action) {
       }
       if(!range) return j===t.selected?[]:[c]
       const [a,b]=range.map(x=>clamp(frame(x-c.start),0,frame(c.length)))
+      if(action==='ripple') {
+        const shift=frame(range[1])-frame(range[0])
+        const result=[]
+        if(a>0) result.push(a>=frame(c.length)?c:part(0,a))
+        if(b<frame(c.length)) {
+          const tail=part(b,c.length)
+          result.push({...tail,start:Math.max(0,tail.start-shift)})
+        }
+        return result
+      }
       if(action==='trim') return b>a? [part(a,b)]:[]
       if(b<=a) return [c]
       return [a>0 && part(0,a),b<frame(c.length) && part(b,c.length)].filter(Boolean)
@@ -860,6 +886,7 @@ function edit(action) {
       active=clamp(active,0,Math.max(0,tracks.length-1))
     }
   }
+  if(action==='ripple') cursor=range[0]
   range=null
   cursor=Math.min(cursor,duration())
   hint('Ready')
@@ -1021,7 +1048,7 @@ $('settings').querySelector('form').onsubmit=async event=>{
   for(const el of controls) el.disabled=true
   try {
     const mode=$('source').value,format=$('format').value
-    const settings={mode,format,volume:volume(),channels:+$('channels').value,rate:+$('rate').value,bitrate:+$('bitrate').value}
+    const settings={mode,format,limiter:studio.limiter,volume:volume(),channels:+$('channels').value,rate:+$('rate').value,bitrate:+$('bitrate').value}
     const blob=await exportAudio(snapshot().tracks,active,range,settings,exporting.signal,progress)
     progress('Preparing download',1)
     // Let the final fill paint before the native download closes this dialog.
@@ -1090,6 +1117,7 @@ function openState(state) {
   checkpoint()
   tracks=state.tracks
   storedCursor=null
+  studio=state.studio??emptyStudio
   useTiming(state.timing)
   active=state.active
   $('name').value=state.name
@@ -1393,13 +1421,104 @@ function details(title,text) {
   dialog.showModal()
 }
 
-function parameter(title,[label,min,max,value,step],run) {
+// Preview only a short excerpt. Never enqueue a second render while a worker is busy.
+function previewEffect(dialog,input,mode) {
+  const button=$('effectPreview')
+  button.hidden=mode===undefined
+  if(button.hidden) return
+  pause()
+  const track=tracks[active]
+  const clip=range?track.clips.find(c=>intersects(c,range)):track.clips[track.selected]
+  let source,timer,amplify,running=false,revision=0,pending=false
+  const stop=()=>{
+    revision++
+    clearTimeout(timer)
+    running=false
+    source?.stop()
+    source=null
+    button.textContent='Preview'
+  }
+  async function playExcerpt() {
+    if(pending || !running || !input.checkValidity()) return
+    const id=revision
+    pending=true
+    try {
+      if(!clip) throw Error('Select audio on the active track.')
+      await resumeAudio()
+      if(id!==revision) return
+      const start=Math.max(clip.start,range?.[0]??clip.start)
+      const end=Math.min(endOf(clip),range?.[1]??Infinity,start+4)
+      const length=Math.round((end-start)*rate)
+      if(length<2) throw Error('Select a longer excerpt.')
+      let buffer=ctx.createBuffer(clip.buffer.numberOfChannels,length,rate)
+      for(let i=0;i<buffer.numberOfChannels;i++)
+        clip.buffer.copyFromChannel(buffer.getChannelData(i),i,Math.round((clip.offset+start-clip.start)*rate))
+      const value=input.valueAsNumber
+      if(mode===6) {
+        amplify=ctx.createGain()
+        amplify.gain.value=10**(value/20)
+      } else if(mode==='loudness') await normalizeLoudness(buffer,0,length,value)
+      else if(mode===20) buffer=await changeSpeed(buffer,0,length,value)
+      else if(typeof mode==='string') buffer=await editBuffer(buffer,0,length,mode,value)
+      else {
+        const result=await processBuffer(buffer,'peaks',null,{from:0,to:length,mode,value})
+        result.planes.forEach((plane,i)=>buffer.copyToChannel(plane,i))
+      }
+      if(id!==revision || !dialog.open) return
+      source=ctx.createBufferSource()
+      source.buffer=buffer
+      const gain=ctx.createGain()
+      gain.gain.value=volume()
+      if(amplify) source.connect(amplify).connect(gain)
+      else source.connect(gain)
+      gain.connect(ctx.destination)
+      source.onended=()=>{if(id===revision) stop()}
+      source.start()
+    } catch(error) {
+      if(id===revision) {
+        stop()
+        $('bounds').textContent=error.message
+      }
+    } finally {
+      pending=false
+      if(running && id!==revision && dialog.open) refresh()
+    }
+  }
+  function refresh() {
+    if(!running) return
+    if(amplify && source && input.checkValidity()) {
+      amplify.gain.setTargetAtTime(10**(input.valueAsNumber/20),ctx.currentTime,.01)
+      return
+    }
+    revision++
+    source?.stop()
+    source=null
+    clearTimeout(timer)
+    timer=setTimeout(playExcerpt,180)
+  }
+  button.onclick=()=>{
+    if(running) return stop()
+    if(!input.reportValidity()) return
+    running=true
+    button.textContent='Stop'
+    playExcerpt()
+  }
+  input.addEventListener('input',refresh)
+  dialog.addEventListener('close',()=>{
+    stop()
+    input.removeEventListener('input',refresh)
+    button.onclick=null
+  },{once:true})
+}
+
+function parameter(title,[label,min,max,value,step],run,mode) {
   const dialog=$('parameter')
   const input=$('amount')
   dialog.querySelector('h2').textContent=title
   dialog.querySelector('span').textContent=label
   Object.assign(input,{min,max,step,value})
   $('bounds').textContent=min+' to '+max
+  previewEffect(dialog,input,mode)
   $('dismiss').onclick=()=>dialog.close()
   dialog.querySelector('form').onsubmit=e=>{
     e.preventDefault()
@@ -1413,7 +1532,7 @@ function parameter(title,[label,min,max,value,step],run) {
 let previousEffect
 function effect(name,mode,settings) {
   const run=value=>applyEffect({name,mode,value})
-  return [name,()=>settings?parameter(name,settings,run):run(0)]
+  return [name,()=>settings?parameter(name,settings,run,mode):run(0)]
 }
 const groups=[
   ['Volume and Compression',[
@@ -1628,6 +1747,30 @@ async function createTrack(kind,seconds,channels=1) {
   finally {creating=false}
 }
 
+function pointsDialog(markers) {
+  pause()
+  const track=tracks[active]
+  const initial=markers?studio.markers:track.automation||[]
+  editPoints(initial,cursor,markers,points=>{
+    if(JSON.stringify(initial)===JSON.stringify(points)) return
+    changeTracks(()=>{
+      if(markers) studio={...studio,markers:points}
+      else track.automation=points
+    })
+  },jump,duration())
+}
+function scanClip() {
+  pause()
+  const track=tracks[active],index=track.selected,clip=track.clips[index]
+  findSilence(clip,selectTime,(a,b)=>changeTracks(()=>{
+    const clips=track.clips.slice()
+    clips[index]={...sliceClip(clip,a,b),start:clip.start}
+    setClips(track,clips)
+    range=null
+    cursor=clip.start
+  }))
+}
+
 menuBar(()=>{
   const track=tracks[active]
   const pair=crossfadePair(track)
@@ -1672,7 +1815,7 @@ menuBar(()=>{
       ['Export Project',()=>projectTask('current'),null,!track || busy || $('projects').disabled],null,
       click('Import Audio','import'),click('Export Audio','export'),['Quick Convert',()=>quick(),null,busy]
     ],
-    Edit:[click('Undo','undo','Ctrl+Z'),click('Redo','redo','Ctrl+Shift+Z'),null,click('Split','split','S'),click('Trim to Selection','trim','T'),click('Duplicate','copy','Ctrl+D'),click('Delete','remove','Del')],
+    Edit:[click('Undo','undo','Ctrl+Z'),click('Redo','redo','Ctrl+Shift+Z'),null,click('Split','split','S'),click('Trim to Selection','trim','T'),click('Duplicate','copy','Ctrl+D'),click('Delete','remove','Del'),['Ripple Delete',()=>edit('ripple'),null,!range || !track || busy]],
     Select:[
       selectAll,['None',()=>seek(cursor),null,!range],null,
       group('Tracks',[
@@ -1708,6 +1851,8 @@ menuBar(()=>{
       },null,!range]])
     ],
     Tracks:[
+      ['Markers and Labels',()=>pointsDialog(true),null,!track || busy],
+      ['Volume Automation',()=>pointsDialog(false),null,!track || busy],
       change('Crossfade Overlap',()=>crossfade(pair),!pair),
       [autoFade?'Disable Auto Crossfade':'Enable Auto Crossfade',()=>{autoFade=!autoFade}],null,
       group('Add New',[click('Import Audio','import'),generator('Mono Silence','Silence'),generator('Stereo Silence','Silence',2)]),
@@ -1733,11 +1878,17 @@ menuBar(()=>{
     Generate:[generator('Chirp · 100 Hz to 8 kHz','Chirp'),generator('White Noise','White Noise'),generator('Silence','Silence'),generator('Tone · 440 Hz','Tone')],
     Effect:[[previousEffect?'Repeat '+previousEffect.name:'Repeat Last Effect',repeatEffect,'Ctrl+R',unavailable || !previousEffect],null,...groups.map(([label,rows])=>[label,rows,null,unavailable])],
     Analyze:[
+      ['Find Silence',scanClip,null,!track || busy],
+      ['Transcribe',async()=>{
+        pause()
+        const {openTranscript}=await import('./transcribe.js')
+        openTranscript({tracks,name:$('name').value,seek:jump,duration:duration(),limiter:studio.limiter})
+      },null,!track || busy],
       ['Audio Statistics',()=>applyEffect({mode:'analyze'}),null,unavailable],
       ['Plot Spectrum',()=>applyEffect({mode:'spectrum'}),null,unavailable],
       ['Spectrogram',()=>applyEffect({mode:'spectrogram'}),null,unavailable]
     ],
-    Tools:[['Reset Master Level',()=>{$('master').value=100;levels()}],change('Reset Track Gain',()=>{track.gain=1})],
+    Tools:[['Master Limiter',()=>changeTracks(()=>{studio={...studio,limiter:!studio.limiter}}),studio.limiter?'On · −1 dB':'Off',!track || busy],['Reset Master Level',()=>{$('master').value=100;levels()}],change('Reset Track Gain',()=>{track.gain=1})],
     Help:[click('Keyboard Shortcuts','help')]
   }
 })

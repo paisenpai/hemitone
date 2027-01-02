@@ -191,7 +191,7 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
   const selected=()=>entries[index]
   const files=()=>category===2
   function unchanged(state) {
-    return lastSaved && state.name===lastSaved.name && state.master===lastSaved.master &&
+    return lastSaved && state.name===lastSaved.name && state.master===lastSaved.master && state.studio===lastSaved.studio &&
       JSON.stringify(state.timing)===JSON.stringify(lastSaved.timing) &&
       state.tracks.length===lastSaved.tracks.length && state.tracks.every((track,i)=>
         Object.keys(track).every(k=>track[k]===(k==='clips'?lastSaved.tracks[i].clips.deref():lastSaved.tracks[i][k])))

@@ -55,7 +55,27 @@ export async function probe(file) {
   return {durationSeconds:Number(data.format?.duration)||null,codec:stream.codec_name,sampleRate:+stream.sample_rate,channels:stream.channels}
 }
 
-export async function convert({input,output,format,channels,rate,bitrate,edits,filter}) {
+// Find only the outer quiet regions. Stream the scan so even long pauses in
+// the middle survive and no reversed copy of the whole file is held in RAM.
+async function bounds(input,channels) {
+  let first=-1,last=-1,index=0,tail=Buffer.alloc(0)
+  const threshold=10**(-50/20)
+  await run('ffmpeg',[...decode(input),'-f','f32le','pipe:1'],chunk=>{
+    const data=tail.length?Buffer.concat([tail,chunk]):chunk
+    let i=0
+    for(;i+4<=data.length;i+=4,index++) {
+      if(Math.abs(data.readFloatLE(i))>threshold) {
+        if(first<0) first=index
+        last=index
+      }
+    }
+    tail=data.subarray(i)
+  })
+  if(first<0) throw Error('No signal above -50 dBFS to trim.')
+  return 'atrim=start_sample='+Math.floor(first/channels)+':end_sample='+(Math.floor(last/channels)+1)+',asetpts=PTS-STARTPTS'
+}
+
+export async function convert({input,output,format,channels,rate,bitrate,edits,filter,tags,cover,checkSource}) {
   const conflict=()=>Error('Output exists: '+output+'. Choose another --output path.')
   try {await lstat(output);throw conflict()} catch(e) {if(e.code!=='ENOENT') throw e}
   const source=await probe(input)
@@ -65,9 +85,15 @@ export async function convert({input,output,format,channels,rate,bitrate,edits,f
   const dir=await mkdtemp(join(dirname(output),'.hemitone-'))
   const temp=join(dir,'audio.'+format)
   try {
-    const args=[...decode(input),'-abort_on','empty_output','-map_metadata','-1','-map_chapters','-1',
-      '-ac',count,'-ar',hz,'-c:a',spec.codec]
+    const args=cover
+      ? ['-nostdin','-xerror',...local,'-i',input,'-protocol_whitelist','file','-f',cover.type+'_pipe','-i',cover.path,
+        '-map','0:a:0','-map','1:v:0','-c:v','copy','-disposition:v:0','attached_pic']
+      : decode(input)
+    args.push('-abort_on','empty_output','-map_metadata','-1','-map_chapters','-1',
+      '-ac',count,'-ar',hz,'-c:a',spec.codec)
+    for(const [key,value] of Object.entries(tags??{})) args.push('-metadata',key+'='+value)
     const filters=editFilters(edits,source.sampleRate)
+    if(edits?.trim) filters.unshift(await bounds(input,source.channels))
     if(filter) filters.push(filter)
     if(filters.length) args.push('-af',filters.join(','))
     if(format==='flac') args.push('-sample_fmt','s16')
@@ -75,6 +101,7 @@ export async function convert({input,output,format,channels,rate,bitrate,edits,f
     await run('ffmpeg',[...args,'-n',temp])
     const result=await probe(temp)
     job.signal.throwIfAborted()
+    checkSource?.(input)
     // Publish a complete file atomically, even if another process won the name.
     try {await link(temp,output)} catch(e) {
       if(e.code==='EEXIST') throw conflict()

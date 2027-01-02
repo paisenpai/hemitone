@@ -28,6 +28,18 @@ function list(a,limit) {
 
 // Both directions use the same allowlist. Never trust imported peaks, local
 // library fingerprints, computed track bounds or arbitrary style values.
+function points(values,labels=false) {
+  check(Array.isArray(values) && values.length<=512)
+  let previous=-1
+  return values.map(pair=>{
+    check(Array.isArray(pair) && pair.length===2)
+    const time=number(pair[0],0,86400)
+    check(time>previous)
+    previous=time
+    return [time,labels?text(pair[1],80):number(pair[1],0,2)]
+  })
+}
+
 function timeline(state,sourceFor) {
   let count=0,duration=0
   const tracks=list(state.tracks,256).map(track=>{
@@ -55,6 +67,7 @@ function timeline(state,sourceFor) {
       mute:boolean(track.mute),solo:boolean(track.solo)}
     if(track.pan!==undefined) row.pan=number(track.pan,-1,1)
     if(track.height!==undefined) row.height=number(track.height,158,560,true)
+    if(track.automation!==undefined) row.automation=points(track.automation)
     return row
   })
   const {bpm,beats,beatUnit,division,snap}=state.timing
@@ -69,7 +82,9 @@ function timeline(state,sourceFor) {
   check(/^\d{1,3}$/.test(text(state.master,3)))
   return {name:text(state.name,80),master:String(number(+state.master,0,100)),timing,
     active:number(state.active,0,tracks.length-1,true),cursor:number(state.cursor,0,duration+1e-8),
-    range,tracks}
+    range,tracks,...(state.studio===undefined?{}:{studio:{
+      markers:points(state.studio.markers,true),limiter:boolean(state.studio.limiter)
+    }})}
 }
 
 function audioBytes(sources) {

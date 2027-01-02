@@ -51,7 +51,7 @@ export function recovery(snapshot,restore) {
   // Navigation alone should never turn a manually saved project into a draft.
   function signature(state) {
     const {tracks,name,master,timing}=state
-    return JSON.stringify([name,master,timing,tracks.map(({clips,selected,...t})=>[t,key(clips)])])
+    return JSON.stringify([name,master,timing,state.studio,tracks.map(({clips,selected,...t})=>[t,key(clips)])])
   }
   let previous=signature(snapshot())
   function message(text,error=false) {

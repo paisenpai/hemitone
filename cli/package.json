@@ -6,6 +6,6 @@
   "license": "MIT",
   "engines": { "node": ">=22" },
   "bin": { "hemitone": "hemitone.mjs" },
-  "files": ["hemitone.mjs", "audio.mjs", "batch.mjs", "editing.mjs", "presets.mjs", "pro.mjs", "runtime/pro-dsp.mjs", "runtime/engine.wasm", "runtime/BLOOD-LICENSE.txt", "runtime/LICENSE"],
+  "files": ["hemitone.mjs", "audio.mjs", "automation.mjs", "transcribe.mjs", "batch.mjs", "editing.mjs", "presets.mjs", "pro.mjs", "runtime/pro-dsp.mjs", "runtime/engine.wasm", "runtime/BLOOD-LICENSE.txt", "runtime/LICENSE"],
   "scripts": { "prepack": "node prepare.mjs" }
 }

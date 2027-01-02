@@ -10,6 +10,7 @@ for(const file of Object.keys(types)) {
   await writeFile(new URL(file,output),await asset(file))
 }
 for(const [source,name] of [
+  ['web/whisper-license.txt','whisper-license.txt'],
   ['LICENSE','LICENSE.txt'],
   ['BLOOD-LICENSE.txt','BLOOD-LICENSE.txt'],
   ['web/fonts/syne-LICENSE.txt','fonts/syne-LICENSE.txt'],

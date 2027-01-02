@@ -1,5 +1,7 @@
 import {archive,encode} from './export.js'
 import {encodeOpus,opusSupported} from './opus.js'
+import {tagEditor,tagMp3} from './tags.js'
+import {confirmAction} from './projects.js'
 
 const $=id=>document.getElementById(id)
 const presets={
@@ -9,6 +11,20 @@ const presets={
   video:['wav',48000,192,0]
 }
 const size=bytes=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MiB':Math.ceil(bytes/1024)+' KiB'
+const video=file=>file.type.startsWith('video/')||/\.(mp4|mov|mkv|m4v|avi)$/i.test(file.name)
+const presetKey='hemitone.convert.presets'
+
+function loadPresets() {
+  try {
+    const saved=JSON.parse(localStorage.getItem(presetKey))
+    if(Array.isArray(saved)) return saved.slice(0,32).filter(p=>
+      typeof p?.name==='string' && p.name.trim() && p.name.length<=40 &&
+      ['mp3','opus','wav','aiff','flac'].includes(p.format) &&
+      [32000,44100,48000].includes(p.rate) && [0,1,2].includes(p.channels) &&
+      [128,192,256,320].includes(p.bitrate))
+  } catch { /* Storage may be disabled. Built-in presets still work. */ }
+  return []
+}
 
 // Probe local container metadata without decoding the queue into memory.
 export function mediaDuration(file,signal) {
@@ -97,7 +113,16 @@ async function convertFile(file,settings,signal,progress,seconds) {
   if(!wav && file.size>=2**31) throw Error('Use the CLI for files of 2 GiB or more')
   if(!wav && (seconds??await mediaDuration(file,signal))>7201) throw Error('Over 120 minutes')
   signal.throwIfAborted()
-  const source=wav || await decode(file,decoder,signal)
+  // Web Audio decodes the audio stream of supported local video containers.
+  let source=wav
+  if(!source) {
+    try {source=await decode(file,decoder,signal)}
+    catch(error) {
+      signal.throwIfAborted()
+      if(video(file) && error.name==='EncodingError') throw Error('No supported audio track in video')
+      throw error
+    }
+  }
   signal.throwIfAborted()
   if(source.length>7200*rate) throw Error('Over 120 minutes')
   if(source.numberOfChannels>2) throw Error('Mono or stereo only')
@@ -141,14 +166,66 @@ export function quickConvert(canOpen) {
   const defaults={format:$('quickFormat'),rate:$('quickRate'),channels:$('quickChannels'),bitrate:$('quickBitrate')}
   const items=[]
   let controller,result,probe,nextId=0
+  const saved=$('savedPresets'),deletePreset=$('deletePreset'),editor=$('presetEditor')
+  let custom=loadPresets()
+  function showPresets(selected='') {
+    saved.replaceChildren()
+    for(const p of custom) {
+      const option=new Option(p.name,'user:'+p.name)
+      option.disabled=p.format==='opus' && !defaults.format.querySelector('[value="opus"]')
+      saved.append(option)
+    }
+    saved.hidden=!custom.length
+    preset.value=selected
+    if(preset.selectedIndex<0) preset.value=''
+    deletePreset.hidden=!preset.value.startsWith('user:')
+  }
+  function storePresets(next,selected) {
+    try {localStorage.setItem(presetKey,JSON.stringify(next))}
+    catch {return false}
+    custom=next
+    showPresets(selected)
+    return true
+  }
+  showPresets()
+  window.addEventListener('storage',e=>{
+    if(e.key===presetKey || e.key===null) {
+      custom=loadPresets()
+      showPresets(preset.value)
+    }
+  })
   opusSupported().then(ok=>{
     if(ok) for(const controls of [defaults,...items.map(item=>item.controls)])
       controls.format.add(new Option('Opus','opus'))
+    if(ok) for(const option of saved.children) option.disabled=false
   })
 
   function settings(controls) {
     const {format,rate,channels,bitrate}=controls
     return {format:format.value,rate:+rate.value,channels:+channels.value,bitrate:+bitrate.value}
+  }
+  $('savePreset').onclick=()=>{
+    $('presetName').value=''
+    $('presetError').textContent=''
+    editor.showModal()
+  }
+  $('cancelPreset').onclick=()=>editor.close()
+  editor.querySelector('form').onsubmit=e=>{
+    e.preventDefault()
+    const name=$('presetName').value.trim(),error=$('presetError')
+    if(!name) error.textContent='Enter a name.'
+    else if(Array.from(preset.options).some(o=>o.text.toLowerCase()===name.toLowerCase()))
+      error.textContent='That preset name is already in use.'
+    else if(custom.length>=32) error.textContent='Delete a preset before saving another.'
+    else if(!storePresets([...custom,{name,...settings(defaults)}],'user:'+name))
+      error.textContent='Could not save to browser storage.'
+    else editor.close()
+  }
+  deletePreset.onclick=async()=>{
+    const name=preset.value.slice(5)
+    if(await confirmAction('Delete preset?',name,'Current conversion settings will stay in place.','Delete') &&
+      !storePresets(custom.filter(p=>p.name!==name),''))
+      status.textContent='Could not update browser storage.'
   }
   function sync({format,rate,bitrate}) {
     const opus=format.value==='opus'
@@ -169,7 +246,7 @@ export function quickConvert(canOpen) {
     const {signal}=probe=new AbortController()
     estimate.textContent='Reading durations…'
     let low=0,high=0,count=0
-    for(const {file,controls} of items) {
+    for(const {file,controls,tags} of items) {
       if(!durations.has(file)) {
         const value=await mediaDuration(file,signal)
         if(signal.aborted) return
@@ -182,6 +259,7 @@ export function quickConvert(canOpen) {
       const bytes=seconds*(lossy?bitrate*125:rate*2*(format==='flac'?.6:1))
       low+=bytes*(lossy?1:channels||1)
       high+=bytes*(lossy?1:channels||2)
+      if(format==='mp3' && tags?.cover) {low+=tags.cover.size;high+=tags.cover.size}
       count++
     }
     const suffix=count===items.length?'':' · '+count+' of '+items.length+' files'
@@ -206,18 +284,30 @@ export function quickConvert(canOpen) {
     item.output=null
     fill(item,0,'Waiting to convert '+item.file.name)
     item.row.dataset.state='ready'
-    item.detail.textContent=item.detail.title=size(item.file.size)
+    item.detail.textContent=item.detail.title=(video(item.file)?'Extract audio · ':'')+size(item.file.size)
+    item.edit.hidden=item.controls.format.value!=='mp3'
     sync(item.controls)
   }
+  const editTags=tagEditor((item,tags)=>{
+    item.tags=tags
+    item.edit.classList.toggle('marked',Object.values(tags).some(Boolean))
+    resetRow(item)
+    refresh()
+  })
   function addFile(file) {
     const row=document.createElement('li'),label=document.createElement('span')
     const info=document.createElement('div'),detail=document.createElement('small')
     const remove=document.createElement('button'),save=document.createElement('button')
-    const controls={},item={file,row,detail,save,remove,controls}
+    const edit=document.createElement('button')
+    const controls={},item={file,row,detail,save,remove,controls,edit}
     items.push(item)
     label.textContent=label.title=file.name
     detail.id='quickDetail'+nextId++
-    info.append(label,detail)
+    edit.textContent='Tags'
+    edit.className='editTags'
+    edit.setAttribute('aria-label','Edit MP3 tags for '+file.name)
+    edit.onclick=()=>editTags(item)
+    info.append(edit,label,detail)
     row.append(info)
     const fields=document.createElement('div')
     fields.className='fileOptions'
@@ -279,13 +369,17 @@ export function quickConvert(canOpen) {
   picker.onchange=()=>{add([...picker.files]);picker.value=''}
   for(const el of $('quickDefaults').querySelectorAll('select')) el.onchange=()=>{
     if(el!==preset) preset.value=''
-    else if(preset.value) {
+    else if(preset.value.startsWith('user:')) {
+      const saved=custom.find(p=>p.name===preset.value.slice(5))
+      for(const [key,control] of Object.entries(defaults)) control.value=saved[key]
+    } else if(preset.value) {
       const [type,hz,kbps,count]=presets[preset.value]
       defaults.format.value=type
       defaults.rate.value=hz
       defaults.bitrate.value=kbps
       defaults.channels.value=count
     }
+    deletePreset.hidden=!preset.value.startsWith('user:')
     sync(defaults)
     for(const item of items) {
       for(const [key,original] of Object.entries(defaults))
@@ -328,7 +422,7 @@ export function quickConvert(canOpen) {
               fill(item,percent,file.name+' · '+detail.textContent)
             },durations.get(file))
             signal.throwIfAborted()
-            item.output={name:filename(file,options.format,used),blob}
+            item.output={name:filename(file,options.format,used),blob:options.format==='mp3'?tagMp3(blob,item.tags):blob}
           }
           const {name,blob}=item.output
           total+=blob.size

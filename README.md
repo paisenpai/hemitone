@@ -16,6 +16,8 @@ Press **Convert**. Each download button fills red as its file converts. Select a
 
 Files stay out of the editor and library. Quick Convert processes one file at a time and reads standard PCM WAV in chunks. Other formats require browser decoding and enough memory for the decoded file. For long compressed recordings on memory-constrained devices, use the CLI.
 
+Quick Convert also extracts audio from local videos that your browser can decode. Choose MP3 and open **Tags** on a row to set the title, artist, album and a JPEG or PNG cover up to 5 MiB. Source tags are not automatically copied. **Save preset** keeps up to 32 named conversion settings in this browser. It excludes file names, artwork and tags.
+
 ## Command line
 
 Install Node.js 22 or newer and put both `ffmpeg` and `ffprobe` on your PATH. The CLI preview is available from this checkout. From the repository root, build the package and install it globally.
@@ -142,6 +144,31 @@ When **Update ready** appears, save your project, close all Hemitone windows and
 | Reuse an effect | Select another passage and press **Ctrl+R** to repeat the last settings. |
 | Save an editable copy | Press **Ctrl+S**. Reopen it from **Projects** in the same browser. |
 
+### Silence and markers
+
+Use **Analyze → Find Silence** on the selected clip. Set the peak threshold and minimum duration, then **Scan clip**. Choose a quiet region to select it, or **Trim quiet edges** to remove leading and trailing silence while keeping the clip at its start time. **Edit → Ripple Delete** closes the selected gap on the active track. Other tracks, markers and automation stay at their timeline positions.
+
+In **Tracks → Markers and Labels**, set the time and label, choose **Add or update**, then **Save**. Click a label on the ruler to jump there.
+
+### Mixing
+
+- In **Tracks → Volume Automation**, add time and gain points, then save. Gain ramps linearly between points and holds the nearest value outside them. It multiplies the track fader.
+- **Tools → Master Limiter** caps playback and rendered samples at −1 dBFS before encoding. Lossy encoding can change peaks.
+- **Preview** in an effect settings dialog auditions up to four seconds from one clip. Amplify adjusts live. Other effects restart the excerpt after a parameter change. Longer passages can yield different results, especially for loudness and noise reduction.
+
+### Offline transcription
+
+Use **Analyze → Transcribe** and choose a trusted local Whisper GGML model up to 160 MiB. We tested [Tiny English Q5_1](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en-q5_1.bin). Download the model once yourself. Hemitone runs it in a local worker and does not save a second copy. Search the transcript, click a line to seek, or save SRT or WebVTT before leaving the project. Transcripts are temporary. Review machine-generated captions before using them.
+
+For the CLI, put [whisper-cli from whisper.cpp](https://github.com/ggml-org/whisper.cpp) on PATH alongside FFmpeg. Audio up to two hours is decoded into a temporary local mono WAV. A search filters terminal or JSON results. The subtitle file contains the full transcript.
+
+~~~sh
+hemitone transcribe interview.wav --model ggml-tiny.en-q5_1.bin -o interview.vtt
+hemitone transcribe interview.wav --model ggml-tiny.en-q5_1.bin --search launch --json
+~~~
+
+See the [Whisper runtime notices](web/whisper-license.txt).
+
 ## Projects
 
 To move an editable session to another device, choose **File → Export Project**. Drop the downloaded `.hemitone` file onto the editor or choose **File → Open Project** (Ctrl+O). The file includes the timeline, mixer settings, tempo, selection and audio. No original recordings or network connection are needed once the editor is available offline.
@@ -218,3 +245,51 @@ The C test host builds the same audio engine for the current OS and checks effec
 The host and library stay under `tests/tmp/native/`. The web build ships separately.
 
 [User guide](https://github.com/paisenpai/hemitone/blob/docs/docs/GUIDE.md) · [Development notes](https://github.com/paisenpai/hemitone/tree/docs/docs) · [Blood license](BLOOD-LICENSE.txt) · [LAME MP3 encoder](https://github.com/shijinyu/lamejs)
+
+## Automate local audio jobs
+
+Use `process` to combine edits in one command. Use `extract` to save the first audio stream of a local video. Both use the same conversion options as `convert`.
+
+```sh
+hemitone process interview.wav --denoise 12 --trim-silence --normalize -16 --to mp3
+hemitone extract recording.mp4 --to flac
+hemitone convert mix.wav --to m4a --title "Take 2" --artist "Field notes" --album "Sessions" --cover art.jpg
+```
+
+For MP3, FLAC and M4A, supply any combination of title, artist, album and local JPEG or PNG cover art up to 8 MiB. Hemitone strips the original metadata by default.
+
+### Reuse a pipeline
+
+Save these options as `podcast.json` and reuse them across files and folders.
+
+```json
+{
+  "to": "mp3",
+  "bitrate": "128k",
+  "channels": 1,
+  "trim-silence": true,
+  "denoise": 12,
+  "normalize": -16,
+  "limiter": -1
+}
+```
+
+```sh
+hemitone batch downloads --pipeline podcast.json -d episodes --json
+hemitone process interview.wav --pipeline podcast.json --bitrate 192k -o review.mp3
+```
+
+Command-line options override matching keys. Run `hemitone --help --json` for `pipelineKeys` and numeric ranges. Keep paths, including the cover image, on the command line. A pipeline accepts up to 64 KiB of JSON and cannot run commands or arbitrary FFmpeg filters.
+
+Hemitone trims the outer edges at −50 dBFS in a separate scan, keeping internal pauses. Entirely quiet files report an error. It then applies noise reduction, pitch and tempo adjustments, loudness and limiting in that order. The `--normalize` option targets −36 to −9 LUFS using FFmpeg’s single-pass loudness filter. The standalone `normalize` command measures loudness separately. The `--limiter` option sets a sample ceiling from −20 to 0 dBFS before encoding. Lossy encoding can change the final peaks.
+
+### Watch a folder
+
+```sh
+hemitone watch incoming -d ready --pipeline podcast.json --once --json
+hemitone watch incoming -d ready --pipeline podcast.json --json
+```
+
+Use separate input and output directories. Place finished files directly in `incoming`. For a long download, use a temporary extension such as `.part` and rename the file when complete. Hemitone skips links and subfolders, checks for two matching observations a second apart and rechecks the file before publishing. A paused download can still appear stable.
+
+With `--once`, Hemitone scans once and reports empty or changing files as failures. Without it, the watcher waits for stable files and prints one JSON object per batch with `--json`. Press **Ctrl+C** to stop. The watcher remembers unchanged inputs only for the current run. Restarting processes them again and numbers conflicting names to preserve existing outputs.

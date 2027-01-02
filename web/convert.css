@@ -1,0 +1,24 @@
+#quickDefaults{position:relative}
+#presetActions{position:absolute;top:-35px;right:0;display:flex;gap:6px}
+#presetActions button,#removeCover,#queue .editTags{
+  height:28px;width:auto;min-width:44px;padding:0 10px;font-size:12px;
+  border:1px solid #ffffff26;background:#ffffff0a;color:#ffe5ec
+}
+#queue .editTags{float:right;margin:4px 4px 0 6px;height:32px}
+#queue .editTags.marked{color:#fff;background:#8d0025;border-color:#ff778f80}
+.quickEditor label{display:grid;gap:7px;grid-template-columns:100%}
+.quickEditor input{
+  width:100%;min-width:0;padding:9px 12px;border-radius:12px;color:inherit;
+  background:#0003;border:1px solid #ffffff30;font:inherit;font-size:16px
+}
+.quickEditor [role=alert]{color:#ffadbc}
+.quickEditor .buttons{margin-top:20px}
+#tagSource,#coverName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e6d2d7}
+#tagSource{margin-top:-12px}
+#coverInfo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#coverName{flex-basis:100%;order:3}
+#coverName:empty{display:none}
+@media(max-width:400px){
+  #presetActions button{padding:0 6px;font-size:11px}
+  .quickEditor{padding:18px}
+}

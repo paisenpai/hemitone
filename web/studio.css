@@ -1,0 +1,12 @@
+.studio{width:min(480px,95vw);max-height:90dvh}
+.studio input{max-width:52%;background:#ffffff0d;color:inherit;border:1px solid #ffffff29;padding:9px;border-radius:10px}
+.studio .entries{max-height:32dvh;overflow:auto;display:grid;gap:6px}
+.studio .entries div{display:flex;gap:4px;min-width:0}
+.studio .entries button:first-child{flex:1;display:block;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.studio p{font-size:13px;color:#cec1c8}
+.studio .buttons{margin-top:18px;flex-wrap:wrap}
+#ticks .marker{position:absolute;bottom:0;max-width:125px;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;height:19px;font-size:11px;padding:0 6px;background:#97132b;border-radius:0 6px 6px 0;border-left:2px solid #ff8697}
+#parameter .buttons{flex-wrap:wrap}
+#effectPreview{margin-right:auto}
+
+.studio canvas{display:block;width:100%;height:auto;border-radius:12px;background:#16081290;margin-bottom:14px}

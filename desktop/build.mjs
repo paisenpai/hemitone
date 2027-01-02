@@ -19,7 +19,7 @@ header.writeUInt32LE(header.length,18)
 writeFileSync('desktop/obj/Hemitone.ico',Buffer.concat([header,png]))
 run('dotnet',['publish','desktop','-c','Release','-o',out,...process.argv.slice(2)])
 mkdirSync(resolve(out,'editor/fonts'),{recursive:true})
-for(const file of [...Object.keys(types),'LICENSE.txt','BLOOD-LICENSE.txt','LAME-LICENSE.txt','fonts/syne-LICENSE.txt','fonts/space-grotesk-LICENSE.txt']) {
+for(const file of [...Object.keys(types),'LICENSE.txt','BLOOD-LICENSE.txt','LAME-LICENSE.txt','whisper-license.txt','fonts/syne-LICENSE.txt','fonts/space-grotesk-LICENSE.txt']) {
   copyFileSync(resolve('dist',file),resolve(out,'editor',file))
   if(!readFileSync(resolve(out,'editor',file)).equals(readFileSync(resolve('dist',file))))
     throw Error('Packaged asset mismatch: '+file)

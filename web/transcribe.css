@@ -1,0 +1,12 @@
+#transcript{width:min(560px,94vw);max-height:90dvh;overflow:auto}
+#transcript input{min-width:0;max-width:63%;font:inherit;color:inherit}
+#transcript input:not([type=file]){padding:9px 12px;border-radius:12px;border:1px solid #fff2;background:#fff1}
+#transcript input[type=search]{width:100%;max-width:none}
+#transcript input[type=text]{width:9em}
+#transcript p{font-size:13px;line-height:1.5;color:#dcced3}
+#transcript p:empty{display:none}
+#transcript .cues{max-height:32dvh;overflow:auto;margin:10px 0}
+#transcript .cues button{width:100%;text-align:left;height:auto;justify-content:flex-start;align-items:baseline;white-space:normal;overflow-wrap:anywhere;padding:12px;background:transparent;border:0;box-shadow:none;border-radius:12px}
+#transcript .cues button:hover,#transcript .cues button:focus-visible{background:#fff1}
+#transcript time{font-variant-numeric:tabular-nums;color:#ff9aab;white-space:nowrap}
+#transcript .buttons{flex-wrap:wrap}

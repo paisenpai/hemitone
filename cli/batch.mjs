@@ -6,7 +6,7 @@ import {estimate} from './presets.mjs'
 
 const media=new Set('wav wave aif aiff flac mp3 m4a m4b mp4 aac ogg oga opus webm mkv mka mov asf wma'.split(' '))
 const identity=path=>process.platform==='win32'?path.toLowerCase():path
-const directoryFiles=path=>readdirSync(path,{withFileTypes:true})
+export const directoryFiles=path=>readdirSync(path,{withFileTypes:true})
   .filter(entry=>entry.isFile() && media.has(extname(entry.name).slice(1).toLowerCase()))
   .map(entry=>join(path,entry.name)).sort()
 
@@ -63,6 +63,7 @@ export async function batch(args) {
     job.signal.throwIfAborted()
     try {
       if(error) throw Error(error)
+      args.checkSource?.(input)
       const dir=outputDir||dirname(input)
       if(outputDir && !args.estimate) await mkdir(dir,{recursive:true})
       const stem=template.replace(/\{(name|index)\}/g,(_,key)=>key==='name'?parse(input).name:String(i+1).padStart(2,'0'))

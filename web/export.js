@@ -14,7 +14,7 @@ export async function encode(job,settings,signal,progress) {
       signal.throwIfAborted()
       const next=Math.min(frames,i+step)
       progress('Rendering',i/frames)
-      const mix=job.read?await job.read(i,next):await render(job.tracks,job.from+i/rate,job.from+next/rate,volume,channels,rate)
+      const mix=job.read?await job.read(i,next):await render(job.tracks,job.from+i/rate,job.from+next/rate,volume,channels,rate,settings.limiter)
       signal.throwIfAborted()
       progress('Encoding',(i+next)/2/frames)
       const bytes=await process(mix,{format,bitrate,final:next===frames})

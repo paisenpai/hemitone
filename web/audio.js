@@ -71,14 +71,33 @@ function envelope(ctx,clip,start,end,when,speed) {
   return node
 }
 
-export function schedule(ctx,tracks,from,to,master,speed=1,live=false) {
+export function levelAt(points,time) {
+  let [start,gain]=points[0]
+  if(time<=start) return gain
+  for(const [end,value] of points) {
+    if(end>=time) return gain+(value-gain)*(time-start)/(end-start)
+    start=end
+    gain=value
+  }
+  return gain
+}
+
+export function schedule(ctx,tracks,from,to,master,speed=1,live=false,limit=false) {
   const sources=[],buses=new Map()
   const solo=tracks.some(t=>t.solo)
   const output=ctx.createGain()
   output.gain.value=master
   output.channelCountMode='explicit'
-  output.connect(ctx.destination)
-  const meter=live?tap(ctx,output):null
+  // A memoryless ceiling stays consistent across independently rendered export blocks.
+  let final=output
+  if(limit) {
+    final=ctx.createWaveShaper()
+    const peak=10**(-1/20)
+    final.curve=Float32Array.from({length:4097},(_,i)=>Math.max(-peak,Math.min(peak,i/2048-1)))
+    output.connect(final)
+  }
+  final.connect(ctx.destination)
+  const meter=live?tap(ctx,final):null
   const when=ctx.currentTime+(live ? .025 : 0)
   for(const [index,t] of tracks.entries()) {
     if(t.mute || (solo && !t.solo)) continue
@@ -89,7 +108,17 @@ export function schedule(ctx,tracks,from,to,master,speed=1,live=false) {
     const pan=ctx.createStereoPanner()
     pan.channelCountMode='explicit'
     pan.pan.value=t.pan||0
-    pan.connect(gain)
+    if(t.automation?.length) {
+      const stage=ctx.createGain()
+      pan.connect(stage).connect(gain)
+      const points=t.automation
+      stage.gain.setValueAtTime(levelAt(points,from),when)
+      for(const [time,value] of points) {
+        if(time>to) break
+        if(time>from) stage.gain.linearRampToValueAtTime(value,when+(time-from)/speed)
+      }
+      if(points.at(-1)[0]>to) stage.gain.linearRampToValueAtTime(levelAt(points,to),when+(to-from)/speed)
+    } else pan.connect(gain)
     buses.set(t,{index,gain,pan,meter:live?tap(ctx,gain):null})
     for(const clip of t.clips) {
       const start=Math.max(from,clip.start)
@@ -106,13 +135,13 @@ export function schedule(ctx,tracks,from,to,master,speed=1,live=false) {
       sources.push(src)
     }
   }
-  return {when,sources,buses,output,meter}
+  return {when,sources,buses,output,final,meter}
 }
 
-export async function render(tracks,from,to,volume,channels,sampleRate) {
+export async function render(tracks,from,to,volume,channels,sampleRate,limit=false) {
   const frames = Math.round((to-from)*sampleRate)
   if (frames<1 || frames>sampleRate*600) throw Error('Choose a range between one sample and ten minutes.')
   const ctx = new OfflineAudioContext(channels,frames,sampleRate)
-  schedule(ctx,tracks,from,to,volume)
+  schedule(ctx,tracks,from,to,volume,1,false,limit)
   return ctx.startRendering()
 }

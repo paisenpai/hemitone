@@ -18,9 +18,9 @@ try {
     }
     const timing={bpm:98,beats:3,beatUnit:'8',division:'beat',snap:true}
     const clip={start:1,offset:3,length:2,buffer:stereo,sourceKey:'private',peaks:[9],fadeIn:2,outLevel:.75}
-    const track={name:'Voice',color:'#62c7ba',selected:1,mute:false,solo:true,gain:.6,pan:-.25,height:200,
+    const track={automation:[[0,1],[4,0]],name:'Voice',color:'#62c7ba',selected:1,mute:false,solo:true,gain:.6,pan:-.25,height:200,
       clips:[clip,{...clip,start:3,offset:5,fadeIn:0,fadeOut:1,name:'Another take'}]}
-    const state={name:'',master:'84',cursor:2,range:[1.5,4],active:1,timing,tracks:[
+    const state={studio:{limiter:true,markers:[[1,'Intro']]},name:'',master:'84',cursor:2,range:[1.5,4],active:1,timing,tracks:[
       track,{...track,selected:0,clips:[{start:0,offset:0,length:1,buffer:mono}]}]}
     const file=await packProject(state)
     const restored=await unpackProject(file)
@@ -96,6 +96,7 @@ try {
       }),
       privateData:JSON.stringify(original).includes('sourceKey'),
       forged:injected.tracks[0].length!==4 || 'sourceKey' in injected.tracks[0].clips[0] || injected.tracks[0].clips[0].peaks[0]===12,
+      studio:restored.studio,automation:restored.tracks[0].automation,
       title:restored.name,range:restored.range,timing:restored.timing,
       legacy:[legacy.timing,legacy.range,legacy.cursor],
       mix:[restored.master,restored.active,restored.cursor,restored.tracks[0].gain,restored.tracks[0].pan,restored.tracks[0].solo],
@@ -107,6 +108,8 @@ try {
   assert.equal(result.audioBytes,result.expectedBytes)
   assert.equal(result.privateData,false)
   assert.equal(result.forged,false)
+  assert.deepEqual(result.studio,{limiter:true,markers:[[1,'Intro']]})
+  assert.deepEqual(result.automation,[[0,1],[4,0]])
   assert.equal(result.title,'')
   assert.deepEqual(result.range,[1.5,4])
   assert.deepEqual(result.timing,{bpm:98,beats:3,beatUnit:8,division:'beat',snap:true})

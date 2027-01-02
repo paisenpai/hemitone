@@ -18,7 +18,7 @@ const {name,productName,version,main}=JSON.parse(readFileSync('desktop/electron/
 writeFileSync(join(dir,'package.json'),JSON.stringify({name,productName,version,main}))
 writeFileSync(join(dir,'assets.json'),JSON.stringify(types))
 copyFileSync('desktop/electron/'+main,join(dir,main))
-for(const file of [...Object.keys(types),'LICENSE.txt','BLOOD-LICENSE.txt','LAME-LICENSE.txt','fonts/syne-LICENSE.txt','fonts/space-grotesk-LICENSE.txt'])
+for(const file of [...Object.keys(types),'LICENSE.txt','BLOOD-LICENSE.txt','LAME-LICENSE.txt','whisper-license.txt','fonts/syne-LICENSE.txt','fonts/space-grotesk-LICENSE.txt'])
   copyFileSync('dist/'+file,join(dir,'editor',file))
 if(stage) process.exit(0)
 const mac=platform==='darwin'
