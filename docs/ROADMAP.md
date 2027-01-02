@@ -58,7 +58,7 @@ See [the review](SECURITY-RESOURCES.md) for storage behavior, cancellation tests
 
 ## Local studio milestones
 
-First implementations of all five milestones landed together. Keep audio, jobs and speech models on the device. No paid services, accounts or remote inference. Direct URL downloads remain a separate decision.
+First implementations of all five milestones landed together. Keep audio, jobs and speech models on the device. No paid services, accounts or remote inference. Direct URL imports are now available through the CLI and local companion.
 
 1. **Smart editing** — Detect silence in a clip, trim quiet edges, ripple delete a selection on the active track and navigate labeled markers.
 2. **Advanced conversion** — Extract sound from local videos, edit tags and cover art, and reuse conversion presets.
@@ -69,6 +69,14 @@ First implementations of all five milestones landed together. Keep audio, jobs a
 Run `npm run test:studio` for editor, conversion, CLI workflow and transcript checks. For real offline inference, set `HEMITONE_SPEECH_SAMPLE` and `HEMITONE_SPEECH_MODEL` to local speech and a matching Whisper GGML file. Edge and native whisper-cli both recognized the synthetic English sample using Tiny English Q5_1. Model files stay outside the repository.
 
 Current limits include MP3-only tag editing in the app, browser-dependent video decoding and short single-clip effect previews. Physical-device verification and sustained memory tests on long speech recordings remain open.
+
+## Milestone 6 — Media acquisition
+
+Implemented local yt-dlp integration in the CLI and app. The hosted app guides users to the loopback companion. The companion supports public links, previews up to 50 playlist items, downloads with progress and cancellation, and opens completed audio in the editor or Quick Convert. MP3 artwork is optional. The CLI supports JSON, naming, artwork and optional transcription.
+
+Run `npm run test:links` for mocked acquisition, CLI and browser checks. Set `HEMITONE_TEST_YTDLP=1` for the installed yt-dlp synthetic loopback test. The provider receives the source request and may block unsupported or restricted links. Live streams and authenticated media are outside the current scope.
+
+The [link workflow skill](skills/hemitone-links/SKILL.md) records the verification steps. Physical devices and real provider compatibility remain unverified.
 
 ## Hardware and accessibility verification
 

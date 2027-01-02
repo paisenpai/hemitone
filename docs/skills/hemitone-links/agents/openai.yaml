@@ -1,0 +1,4 @@
+interface:
+  display_name: "Hemitone Link Imports"
+  short_description: "Test local yt-dlp imports in Hemitone and the CLI"
+  default_prompt: "Use $hemitone-links to verify link imports, cancellation and local-only processing in Hemitone."
