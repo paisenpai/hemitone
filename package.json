@@ -6,7 +6,8 @@
   },
   "scripts": {
     "start": "node serve.mjs",
-    "test": "node tests/engine.mjs && node tests/cli.mjs && node tests/editing.mjs && node tests/pro.mjs && node tests/batch.mjs && node tests/browser.mjs && node tests/library.mjs && npm run test:projects && node tests/timeline.mjs && node tests/accessibility.mjs && node tests/touch.mjs && node tests/recovery.mjs && node tests/export.mjs && npm run build:site && node tests/offline.mjs && node tests/upgrade.mjs && node tests/effects.mjs && npm run test:studio",
+    "test": "node tests/engine.mjs && node tests/cli.mjs && node tests/editing.mjs && node tests/pro.mjs && node tests/batch.mjs && node tests/browser.mjs && node tests/library.mjs && npm run test:projects && node tests/timeline.mjs && node tests/accessibility.mjs && node tests/touch.mjs && node tests/recovery.mjs && node tests/export.mjs && npm run build:site && node tests/offline.mjs && node tests/upgrade.mjs && node tests/effects.mjs && npm run test:studio && npm run test:links",
+    "test:links": "node tests/media.mjs && node tests/download.mjs && node tests/links.mjs",
     "test:studio": "node tests/studio.mjs && node tests/conversion.mjs && node tests/automation.mjs && node tests/transcribe.mjs",
     "test:projects": "node tests/portable.mjs && node tests/project-files.mjs && node tests/organization.mjs",
     "test:resources": "node tests/resources.mjs",

@@ -44,9 +44,11 @@ export function discover(paths) {
   return {entries,expanded}
 }
 
-function available(dir,stem,ext,reserved) {
+export function available(dir,stem,ext,reserved,sidecar) {
   for(let n=1;;n++) {
-    const path=join(dir,stem+(n===1?'':' ('+n+')')+'.'+ext)
+    const base=stem+(n===1?'':' ('+n+')')
+    const path=join(dir,base+'.'+ext)
+    if(sidecar && lstatSync(join(dir,base+'.'+sidecar),{throwIfNoEntry:false})) continue
     if(!reserved.has(identity(path)) && !lstatSync(path,{throwIfNoEntry:false})) {
       reserved.add(identity(path))
       return path

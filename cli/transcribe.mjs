@@ -30,7 +30,7 @@ export function captions(cues,format) {
     text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'\n\n').join('')
 }
 
-async function recognize(input,model,language) {
+export async function recognize(input,model,language) {
   const dir=await mkdtemp(join(tmpdir(),'hemitone-speech-'))
   const wav=join(dir,'audio.wav'),base=join(dir,'speech'),json=base+'.json'
   try {

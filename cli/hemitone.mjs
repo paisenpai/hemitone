@@ -6,6 +6,7 @@ import {editOptions} from './editing.mjs'
 import {batch,discover} from './batch.mjs'
 import {applyPipeline,metadata,pipelineKeys,watch} from './automation.mjs'
 import {analyze,convert,formats,job} from './audio.mjs'
+import {download,downloadOptions,downloadFlags} from './download.mjs'
 import {readFileSync,statSync} from 'node:fs'
 
 const pkg=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8'))
@@ -16,6 +17,8 @@ const help=`Hemitone ${pkg.version} · local audio tools
   hemitone process interview.wav --denoise 12 --trim-silence --normalize -16 --to mp3
   hemitone extract recording.mp4 --to flac  (first audio stream)
   hemitone watch <folder> -d <separate folder> --pipeline recipe.json [--once]
+  hemitone download "<URL>" [--inspect] [--playlist] [--to mp3] [-d folder]
+  hemitone serve [--port 47837]  (local editor with URL imports)
   hemitone transcribe <input> --model <ggml.bin> [--language en] [--search text] [-o file.srt|file.vtt]
   hemitone analyze <input> [--json]
   hemitone spectrum <input> [-o plot.svg] [--json]
@@ -37,6 +40,11 @@ Formats: wav, aiff, flac, mp3, m4a, aac, ogg, opus
       --pipeline     Local JSON, e.g. {"to":"mp3","normalize":-16,"trim-silence":true}
       --title, --artist, --album, --cover <PNG/JPEG>   MP3, FLAC or M4A
       --once         Watch one scan only. Continuous watch emits JSON per batch.
+      --inspect      Preview items without saving media (download only)
+      --playlist     Download up to 50 items in order (default: one)
+      --quality      Source audio: best (default) or smallest
+      --embed-thumbnail  Include available cover art in MP3, FLAC or M4A
+      --transcribe --model <ggml.bin> [--language en]  Also save SRT
       --bitrate      Lossy formats only, e.g. 192k
       --sample-rate  Output rate in Hz, e.g. 44100
       --channels     1 (mono) or 2 (stereo)
@@ -52,7 +60,40 @@ Formats: wav, aiff, flac, mp3, m4a, aac, ogg, opus
 Folders scan one level. Quote ** globs for nested files. Name conflicts get (2), (3)…
 Exit: 0 success, 1 failed, 2 usage, 3 partial success, 130 interrupted, 143 terminated.
 Requires ffmpeg and ffprobe on PATH. Transcription also requires local whisper-cli.
+URL imports use yt-dlp on PATH and contact the source. Only use authorized URLs.
+Downloads default to MP3 in the current folder. Quote URLs, including query strings.
 Existing files are never replaced. Watch rescans existing files on restart.`
+
+const commandHelp={
+  download:`hemitone download "<URL>" [--playlist] [--inspect | conversion options] [--json]
+
+  hemitone download "<URL>" --playlist --inspect --json
+  hemitone download "<URL>" --to mp3 --bitrate 192k --embed-thumbnail
+  hemitone download "<URL>" --playlist -d episodes --name "{index}-{name}"
+  hemitone download "<URL>" --transcribe --model ggml-tiny.en.bin
+
+Quote one public HTTP(S) URL you have permission to download. Requires yt-dlp
+on PATH. Downloads contact the source directly. FFmpeg converts audio locally.
+
+  --inspect          Preview source details without saving media
+  --playlist         First 50 items, one at a time (default one item)
+  --quality          Source stream, best (default) or smallest
+  --to               Output format, default MP3. Accepts presets and pipelines.
+  -o, --output       Exact output file for a single item. Must be new.
+  -d, --output-dir   Folder for automatic names (default current directory)
+  --name             Stem template with {index} and {name}. Conflicts get numbered.
+  --embed-thumbnail  Add available artwork to MP3, FLAC or M4A with source tags
+  --transcribe       Save SRT alongside audio. Requires whisper-cli and --model.
+                     Choose --language en (default), auto or a language code.
+  --json             Preview items or a report with succeeded, failed and results
+
+See hemitone --help for conversion settings and exit codes.`,
+  serve:`hemitone serve [--port 47837]
+
+Open the printed address on this computer. Keep the terminal open while
+importing links. Press Ctrl+C to stop. Choose a port from 1024 to 65535.
+URL imports require yt-dlp, ffmpeg and ffprobe on PATH.`
+}
 
 function usage(message) {
   throw Object.assign(Error(message+' Run hemitone --help.'),{usage:true})
@@ -70,26 +111,36 @@ function options() {
       help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},json:{type:'boolean'},
       preset:string,estimate:{type:'boolean'},tempo:string,pitch:string,denoise:string,
       pipeline:string,'trim-silence':{type:'boolean'},normalize:string,limiter:string,once:{type:'boolean'},
-      title:string,artist:string,album:string,cover:string,
+      title:string,artist:string,album:string,cover:string,...downloadFlags,
       to:string,'output-dir':{...string,short:'d'},name:string,output:{...string,short:'o'},bitrate:string,'sample-rate':string,channels:string
     }})
   } catch(e) {usage(e.message)}
   const {values:v,positionals:[command,path,...extra]}=args
+  if(v.help && !v.json && Object.hasOwn(commandHelp,command)) return commandHelp[command]
   if(v.help || process.argv.length===2) return v.json?JSON.stringify({
-    version:pkg.version,localOnly:true,commands:['convert','batch','process','extract','watch','transcribe','analyze','spectrum','spectrogram','normalize'],
+    version:pkg.version,localOnly:false,localProcessing:true,commands:['convert','batch','process','extract','watch','download','serve','transcribe','analyze','spectrum','spectrogram','normalize'],
+    download:{source:'yt-dlp',quality:['best','smallest'],maxItems:50,defaultFormat:'mp3',
+      flags:Object.keys(downloadFlags),artworkFormats:['mp3','flac','m4a'],report:['succeeded','failed','results']},
+    serve:{host:'127.0.0.1',port:47837},
     formats,presets,pipelineKeys,editRanges:{tempo:[50,200],pitch:[-12,12],denoise:[1,30],normalize:[-36,-9],limiter:[-20,0]},
     normalize:{formats:['wav','flac','aiff'],lufs:[-36,-9]},
     exitCodes:{success:0,failure:1,usage:2,partial:3,interrupted:130,terminated:143},help
   }):help
   if(v.version) return pkg.version
-  if(!['analyze','convert','batch','process','extract','watch'].includes(command) || !path || (command==='analyze' && extra.length))
+  if(command==='download' && !path) usage('Supply a quoted HTTP or HTTPS URL for download.')
+  if(command!=='download' && Object.keys(downloadFlags).some(k=>Object.hasOwn(v,k)))
+    usage('URL options require the download command.')
+  if(!['analyze','convert','batch','process','extract','watch','download'].includes(command) || !path || (command==='analyze' && extra.length))
     usage('Expected a command and local input.')
   if(v.once && command!=='watch') usage('Only watch accepts --once.')
-  for(const p of [path,...extra,v.output,v['output-dir'],v.pipeline,v.cover]) {
+  const remote=command==='download'
+  for(const p of [remote?undefined:path,...extra,v.output,v['output-dir'],v.pipeline,v.cover,v.model]) {
     if(p!==undefined && (!p || /^[a-z][a-z0-9+.-]*:\/\//i.test(p) || /^[\\/]{2}/.test(p)))
       usage('Use local file paths only.')
   }
-  const input=resolve(path)
+  const input=remote?null:resolve(path)
+  const acquisition=remote?downloadOptions(path,extra,v,usage):null
+  if(acquisition?.inspect) return {command,...acquisition,json:v.json}
   if(command==='analyze') {
     if(Object.keys(v).some(k=>k!=='json')) usage('Only --json applies to analyze.')
     const info=statSync(input)
@@ -98,15 +149,16 @@ function options() {
   }
   applyPipeline(v,usage)
   applyPreset(v,usage)
+  if(remote) v.to??='mp3'
   const format=v.to?.toLowerCase()
   if(!Object.hasOwn(formats,format)) usage('Choose an output format with --to.')
   const outputDir=v['output-dir'] && resolve(v['output-dir'])
   const template=v.name??'{name}'
   if(!template.trim() || /[<>:"/\\|?*\x00-\x1f{}]/.test(template.replace(/\{(name|index)\}/g,'')) || /^[.]+$/.test(template))
     usage('Use a filename stem with {name} and/or {index}, without directory separators.')
-  const {dir,name}=parse(input)
-  const output=v.output===undefined?join(dir,name+'.'+format):resolve(v.output)
-  if(extname(output).toLowerCase()!=='.'+format) usage('Output extension must match --to.')
+  const source=input && parse(input)
+  const output=v.output!==undefined?resolve(v.output):source && join(source.dir,source.name+'.'+format)
+  if(output && extname(output).toLowerCase()!=='.'+format) usage('Output extension must match --to.')
   const {bitrate,channels,'sample-rate':rate}=v
   if(channels!==undefined && !['1','2'].includes(channels)) usage('Channels must be 1 or 2.')
   const spec=formats[format]
@@ -119,6 +171,11 @@ function options() {
       usage('Unsupported MP3 bitrate. Try 128k, 192k or 320k.')
   }
   const opts={...editOptions(v,usage),...metadata(v,format,usage),estimate:!!v.estimate,format,channels,rate,bitrate:bitrate && parseInt(bitrate)+'k',json:v.json}
+  if(remote) {
+    if(acquisition.artwork && !['mp3','flac','m4a'].includes(format))
+      usage('Embedding thumbnails requires MP3, FLAC or M4A.')
+    return {...opts,...acquisition,command,output,outputDir,template}
+  }
   if(command==='watch') {
     if(extra.length || !outputDir || v.output || v.estimate) usage('Supply one folder and --output-dir for watch, without --estimate.')
     return {...opts,command,input,template,outputDir,once:v.once}
@@ -139,7 +196,10 @@ process.once('SIGINT',interrupt)
 process.once('SIGTERM',terminate)
 try {
   const showHelp=process.argv.slice(3).some(a=>['-h','--help','-v','--version'].includes(a))
-  if(process.argv[2]==='transcribe' && !showHelp) {
+  if(process.argv[2]==='serve' && !showHelp) {
+    const {serve}=await import('./companion.mjs')
+    await serve(process.argv.slice(3))
+  } else if(process.argv[2]==='transcribe' && !showHelp) {
     const {transcribe}=await import('./transcribe.mjs')
     process.exitCode=await transcribe(process.argv.slice(3))
   } else if(['spectrum','spectrogram','normalize'].includes(process.argv[2]) && !showHelp) {
@@ -158,6 +218,7 @@ try {
 async function main() {
   const args=options()
   if(typeof args==='string') console.log(args)
+  else if(args.command==='download') await download(args)
   else if(args.command==='batch') await batch(args)
   else if(args.command==='watch') await watch(args)
   else {

@@ -1,3 +1,4 @@
+import {initLinks} from './link.js'
 import {findSilence,editPoints} from './studio.js'
 import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
 import {exportAudio,exportMinutes} from './export.js'
@@ -10,6 +11,7 @@ import {projects,audioKey,rememberImports} from './projects.js'
 
 const $ = id => document.getElementById(id)
 const icons = {
+  link:'M9 15l6-6M10 6l2-2a5.65 5.65 0 0 1 8 8l-2 2M14 18l-2 2a5.65 5.65 0 0 1-8-8l2-2',
   close:'M6 6l12 12M18 6 6 18',
   recent:'M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5M12 7v5l4 2',
   star:'M12 2l3 6.5 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5-5 7-1Z',
@@ -959,20 +961,23 @@ function importFiles(files,at=0) {
 }
 $('add').onclick=$('import').onclick=()=>$('files').click()
 const main=document.querySelector('main')
-const quick=quickConvert(()=>{
+function canOpen() {
   if(loading || recorder || applying || creating) {
     hint('Finish the current operation first.')
     return false
   }
   pause()
   return true
-})
+}
+const quick=quickConvert(canOpen)
+const openLink=initLinks({load,quick,hint,canOpen})
 $('quick').onclick=()=>quick()
 window.ondragover=e=>{e.preventDefault();main.classList.add('over')}
 window.ondragleave=e=>{if(!e.relatedTarget) main.classList.remove('over')}
 window.ondrop=e=>{
   e.preventDefault()
   main.classList.remove('over')
+  if($('linkDialog').open) return
   if($('converter').open || e.target.closest?.('#quick')) return quick([...e.dataTransfer.files])
   if(document.querySelector('dialog[open]:not(#library)')) return
   const files=[...e.dataTransfer.files]
@@ -1813,7 +1818,7 @@ menuBar(()=>{
       click('Projects','projects'),['Open Project',pickProject,'Ctrl+O',busy || $('projects').disabled],
       ['Save a Copy',saveCopy,'Ctrl+S',!track || $('projects').disabled],
       ['Export Project',()=>projectTask('current'),null,!track || busy || $('projects').disabled],null,
-      click('Import Audio','import'),click('Export Audio','export'),['Quick Convert',()=>quick(),null,busy]
+      click('Import Audio','import'),['Import from Link',()=>openLink(),null,busy],click('Export Audio','export'),['Quick Convert',()=>quick(),null,busy]
     ],
     Edit:[click('Undo','undo','Ctrl+Z'),click('Redo','redo','Ctrl+Shift+Z'),null,click('Split','split','S'),click('Trim to Selection','trim','T'),click('Duplicate','copy','Ctrl+D'),click('Delete','remove','Del'),['Ripple Delete',()=>edit('ripple'),null,!range || !track || busy]],
     Select:[
@@ -1893,7 +1898,7 @@ menuBar(()=>{
   }
 })
 
-if(location.protocol!=='hemitone:' && location.hostname!=='hemitone.invalid' && 'serviceWorker' in navigator) {
+if(!document.documentElement.hasAttribute('data-companion') && location.protocol!=='hemitone:' && location.hostname!=='hemitone.invalid' && 'serviceWorker' in navigator) {
   const notice=$('upgrade')
   notice.querySelector('button').onclick=()=>{notice.hidden=true}
   navigator.serviceWorker.register('./sw.js').then(reg=>{

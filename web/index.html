@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="convert.css">
 <link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="transcribe.css">
+<link rel="stylesheet" href="link.css">
 <header>
 <strong><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 5V35 M31 5V35 M2.5 16V24 M37.5 16V24 M9 20H13L16.5 14L21 27L25 18L27 20H31"/></svg>HEMITONE</strong>
 <button id="projects" title="Projects and saved files" data-i="folder"><span>Projects</span></button>
@@ -73,7 +74,10 @@
 <div class="drop-glass">
 <canvas width="480" height="148" aria-hidden="true"></canvas>
 <h1>Drop audio here</h1>
+<div class="importChoices">
 <button data-i="plus" id="add">Import audio</button>
+<button data-i="link" id="linkHome" aria-haspopup="dialog">From link</button>
+</div>
 <small>MP3 · WAV · FLAC · OGG · M4A · OPUS</small>
 <button id="quick" class="primary" aria-haspopup="dialog" aria-labelledby="quickLabel" aria-describedby="quickHint">
 <span><span id="quickLabel">Quick convert</span><span id="quickHint">One file or a batch</span></span>
@@ -201,10 +205,47 @@
 </form>
 </dialog>
 <dialog id="details" aria-labelledby="detailsTitle"><h2 id="detailsTitle"></h2><p></p><form method="dialog"><button>Close</button></form></dialog>
+<dialog id="linkDialog" aria-labelledby="linkHeading">
+<div class="quickHead"><h2 id="linkHeading">Import from link</h2><button id="linkClose" data-i="close" title="Close link import"></button></div>
+<section id="linkSetup" hidden>
+<p>Run this command on your computer to import links with yt-dlp.</p>
+<div class="linkCommand"><code>hemitone serve</code><button id="linkCopy" data-i="copy">Copy</button></div>
+<p>Open the full address printed in your terminal. The local editor has its own projects and audio library.</p>
+<details><summary>First time setup</summary>
+<p>Install Node.js 22 or later, yt-dlp and FFmpeg with ffprobe. From the <a href="https://github.com/paisenpai/hemitone/tree/dev" target="_blank" rel="noopener noreferrer">Hemitone source folder</a>, start the app directly with</p>
+<pre>npm ci
+node cli/hemitone.mjs serve</pre>
+</details>
+</section>
+<form id="linkForm" hidden novalidate autocomplete="off">
+<label for="linkUrl">Media URL</label>
+<div class="linkInput"><input type="url" id="linkUrl" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="8192" required placeholder="https://" aria-describedby="linkError"><button class="primary" id="linkInspect">Preview</button></div>
+<label class="linkCheck"><input type="checkbox" id="linkPlaylist">Playlist · up to 50 items</label>
+<p id="linkError" role="alert"></p>
+<section id="linkResults" hidden>
+<div class="quickHead" id="linkSelection"><h3 id="linkTitle"></h3><label class="linkCheck"><input type="checkbox" id="linkAll">All</label></div>
+<ul id="linkItems"></ul>
+<div class="linkOptions">
+<label>Audio quality<select id="linkQuality"><option value="best">Best available</option><option value="smallest">Smallest file</option></select></label>
+<label>Open in<select id="linkTarget"><option value="editor">Editor</option><option value="quick">Quick convert</option></select></label>
+</div>
+<label class="linkCheck" id="linkArtLabel" hidden><input id="linkArt" type="checkbox">MP3 cover art</label>
+</section>
+</form>
+<p id="linkStatus" role="status" aria-atomic="true"></p>
+<div class="buttons">
+<button id="linkCancel" hidden>Cancel</button>
+<button id="linkRun" class="primary" hidden>Import</button>
+<button id="linkContinue" class="primary" hidden>Open completed</button>
+</div>
+</dialog>
 <dialog id="converter" aria-labelledby="quickTitle">
 <div class="quickHead"><h2 id="quickTitle">Quick convert</h2><button id="quickClose" data-i="close" title="Close converter"></button></div>
 <input id="quickFiles" type="file" multiple hidden accept="audio/*,video/*,.wav,.aiff,.mp3,.m4a,.ogg,.opus,.flac,.aac,.webm,.mp4,.mov,.mkv,.m4v">
+<div class="quickChoices">
 <button id="quickPick" data-i="import" autofocus>Drop or choose audio or video</button>
+<button id="quickLink" data-i="link" aria-haspopup="dialog">From link</button>
+</div>
 <fieldset id="quickDefaults"><legend>Apply to all</legend>
 <div id="presetActions"><button id="savePreset">Save preset</button><button id="deletePreset" hidden>Delete preset</button></div>
 <div class="quickOptions" id="quickPresetRow">

@@ -18,13 +18,42 @@ Files stay out of the editor and library. Quick Convert processes one file at a 
 
 Quick Convert also extracts audio from local videos that your browser can decode. Choose MP3 and open **Tags** on a row to set the title, artist, album and a JPEG or PNG cover up to 5 MiB. Source tags are not automatically copied. **Save preset** keeps up to 32 named conversion settings in this browser. It excludes file names, artwork and tags.
 
+## Link imports
+
+Hemitone uses your locally installed yt-dlp and FFmpeg. Import public media you have permission to download. The source provider receives the request. Hemitone keeps processing on your computer and has no hosted download service.
+
+### In the app
+
+On the hosted site, choose **From link** to see setup instructions. Install Node.js 22+, yt-dlp, FFmpeg and ffprobe on your PATH. From this checkout, run `npm ci` and then
+
+```sh
+node cli/hemitone.mjs serve
+```
+
+An installed CLI can use `hemitone serve`. Open the full private address printed in the terminal on the same computer. Keep the terminal open and press Ctrl+C to stop. The local editor has its own browser storage. Export a project to move it between the hosted and local editors.
+
+Choose **From link** on the home screen or in Quick Convert. Paste a public HTTP(S) link, enable Playlist if needed and select **Preview**. Choose tracks, source quality and the editor or Quick Convert. Quick Convert can request MP3 cover art when available. Import runs one track at a time. Cancel stops the current download. Completed tracks can still be opened after a partial failure. The editor accepts up to 20 minutes per track and Quick Convert up to 120 minutes. A preview lists up to 50 items.
+
+The local companion listens on loopback only. Keep the printed session link private. Source links and temporary media are not sent to Hemitone servers. yt-dlp may contact the provider and its media hosts. Private or login-protected media and live streams are unsupported. Large sources are limited to 512 MiB, with up to 256 MiB per browser transfer and 512 MiB per queue.
+
+### In the CLI
+
+```sh
+hemitone download "$SOURCE_URL" --inspect --playlist --json
+hemitone download "$SOURCE_URL" --to mp3 --bitrate 192k --embed-thumbnail -o recording.mp3
+hemitone download "$SOURCE_URL" --playlist --quality smallest -d episodes --json
+hemitone download "$SOURCE_URL" --transcribe --model ggml-tiny.en-q5_1.bin
+```
+
+Quote the URL in your shell. The CLI requires yt-dlp, FFmpeg and ffprobe on PATH. Transcription also requires whisper-cli and a local model. Existing output files are preserved. JSON reports include per-item outcomes. Exit codes are 0 for success, 1 for failure, 2 for invalid arguments and 3 for partial success. Run `hemitone download --help` for conversion options. Thumbnail availability depends on the provider.
+
 ## Command line
 
 Install Node.js 22 or newer and put both `ffmpeg` and `ffprobe` on your PATH. The CLI preview is available from this checkout. From the repository root, build the package and install it globally.
 
 ```sh
 npm pack ./cli
-npm install -g ./hemitone-0.3.0.tgz
+npm install -g ./hemitone-0.4.0.tgz
 hemitone --help
 hemitone convert input.wav --to mp3
 hemitone batch recordings --to mp3 --output-dir listening
@@ -89,7 +118,7 @@ yt-dlp -f bestaudio -P downloads --print after_move:filepath "$SOURCE_URL" &&
   hemitone batch downloads --to mp3 --bitrate 192k --output-dir converted
 ```
 
-Only yt-dlp handles the URL. The CLI reads the first audio stream directly from local WebM, M4A and other supported files. For a single download, quote the printed filename when passing it to `hemitone convert`. Keep the output directory separate so future runs only scan your originals.
+For direct URL imports, see [Link imports](#link-imports). The handoff above remains available. The CLI reads the first audio stream directly from local WebM, M4A and other supported files. For a single download, quote the printed filename when passing it to `hemitone convert`. Keep the output directory separate so future runs only scan your originals.
 
 ### Scripts and coding agents
 

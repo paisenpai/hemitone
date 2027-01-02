@@ -21,29 +21,29 @@ export const decode=input=>['-nostdin','-xerror',...local,'-i',input,'-map','0:a
 // One CLI invocation owns the queue. Wait for the active child's stdio to
 // close before unlinking its partial output, particularly on Windows.
 export const job=new AbortController()
-export function run(tool,args,onData) {
+export function run(tool,args,onData,signal=job.signal) {
   return new Promise((resolve,reject)=>{
-    job.signal.throwIfAborted()
+    signal.throwIfAborted()
     const child=spawn(tool,args,{stdio:['ignore','pipe','pipe'],windowsHide:true})
     const stop=()=>child.kill('SIGKILL')
-    job.signal.addEventListener('abort',stop,{once:true})
+    signal.addEventListener('abort',stop,{once:true})
     let diagnostic='',failure
     child.on('error',err=>{failure=err.code==='ENOENT'?Error(tool+' missing. Install FFmpeg and FFprobe on PATH.'):err})
     child.stderr.on('data',chunk=>{diagnostic=(diagnostic+chunk).slice(-2048)})
     child.stdout.on('data',chunk=>{
-      if(!onData || failure || job.signal.aborted) return
+      if(!onData || failure || signal.aborted) return
       try {onData(chunk)} catch(e) {failure=e;stop()}
     })
     child.on('close',code=>{
-      job.signal.removeEventListener('abort',stop)
-      if(job.signal.aborted) reject(job.signal.reason)
+      signal.removeEventListener('abort',stop)
+      if(signal.aborted) reject(signal.reason)
       else if(failure) reject(failure)
       else if(code!==0) reject(Error(tool+' failed: '+(diagnostic.trim()||'no usable audio')))
       else resolve()
     })
   })
 }
-export async function probe(file) {
+export async function probe(file,signal) {
   let raw=''
   await run('ffprobe',[...local,'-select_streams','a:0','-show_entries',
     'stream=codec_name,sample_rate,channels:format=duration','-of','json','-i',file],chunk=>{

@@ -294,17 +294,18 @@ export function quickConvert(canOpen) {
     resetRow(item)
     refresh()
   })
-  function addFile(file) {
+  function addFile(file,tags) {
     const row=document.createElement('li'),label=document.createElement('span')
     const info=document.createElement('div'),detail=document.createElement('small')
     const remove=document.createElement('button'),save=document.createElement('button')
     const edit=document.createElement('button')
-    const controls={},item={file,row,detail,save,remove,controls,edit}
+    const controls={},item={file,row,detail,save,remove,controls,edit,tags}
     items.push(item)
     label.textContent=label.title=file.name
     detail.id='quickDetail'+nextId++
     edit.textContent='Tags'
     edit.className='editTags'
+    edit.classList.toggle('marked',!!tags)
     edit.setAttribute('aria-label','Edit MP3 tags for '+file.name)
     edit.onclick=()=>editTags(item)
     info.append(edit,label,detail)
@@ -343,14 +344,14 @@ export function quickConvert(canOpen) {
     list.append(row)
     resetRow(item)
   }
-  function add(incoming) {
+  function add(incoming,tags) {
     if(controller) return
     if(incoming.length+items.length>100) {
       failure.textContent=''
       status.textContent='Choose up to 100 files per batch.'
       return
     }
-    incoming.forEach(addFile)
+    incoming.forEach(file=>addFile(file,tags?.get(file)))
     refresh()
   }
   function reset() {items.length=0;list.replaceChildren();refresh()}
@@ -465,11 +466,11 @@ export function quickConvert(canOpen) {
       if(closing) {closing=false;dialog.close()}
     }
   }
-  return (incoming=[])=>{
+  return (incoming=[],tags)=>{
     if(!dialog.open) {
       if(!canOpen()) return
       dialog.showModal()
     }
-    if(incoming.length) add(incoming)
+    if(incoming.length) add(incoming,tags)
   }
 }

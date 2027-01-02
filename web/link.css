@@ -1,0 +1,77 @@
+.importChoices,.quickChoices,.linkInput,.linkCommand,.linkOptions{
+  display:flex;align-items:center;gap:10px
+}
+.importChoices{pointer-events:auto;max-width:100%}
+.importChoices :is(#add,#linkHome){height:46px;font-size:14px;padding-inline:20px;gap:8px}
+#linkHome svg,#quickLink svg{color:#ff8a9d}
+.quickChoices{margin:18px 0}
+.quickChoices #quickPick{margin:0;min-width:0;flex:1;white-space:normal}
+#quickLink{border-radius:16px;height:62px}
+@media(max-width:790px){#quickLink{height:46px}}
+#linkDialog{width:min(540px,94vw);max-height:92dvh;background:linear-gradient(150deg,#65051b60,transparent 62%),#1b151bf5}
+#linkDialog .quickHead{margin-bottom:20px}
+#linkClose{width:38px;padding:0}
+#linkDialog p{font-size:14px;line-height:1.5;color:#e6d9df;overflow-wrap:anywhere}
+#linkDialog p:empty,#linkDialog small:empty{display:none}
+#linkDialog #linkError,#linkDialog [data-state=failed] small{color:#ffadbc}
+#linkDialog label{margin:0;justify-content:flex-start;font-size:13px;color:#ebdbdf}
+#linkDialog button:not(#linkClose),#linkDialog select{height:42px}
+.linkInput{margin:7px 0}
+#linkUrl{
+  width:100%;min-width:0;height:42px;padding:0 12px;
+  font-size:16px;color:inherit;background:#120c0f70;border:1px solid #ffffff36;border-radius:13px
+}
+#linkUrl[aria-invalid=true]{border-color:#ff8593}
+#linkDialog input[type=checkbox]{margin:0;accent-color:var(--red);width:17px;height:17px;flex:none}
+#linkDialog .linkCheck{min-height:38px;cursor:pointer}
+#linkDialog #linkSelection{margin:4px 0}
+#linkTitle,#linkItems b{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#linkItems{margin:6px 0 16px;padding:0;list-style:none;max-height:28dvh;overflow:auto;scrollbar-width:thin;scrollbar-color:#874050 transparent}
+#linkItems li{border-top:1px solid #ffffff17;background:#0d05091a}
+#linkItems label{padding:11px 8px;min-height:48px;cursor:pointer}
+#linkItems span{min-width:0;flex:1}
+#linkItems b,#linkItems small{display:block}
+#linkItems b{color:white;font-size:14px;font-weight:600;background:none;padding:0}
+#linkItems small{font-size:12px;color:#d9cbd0;margin-top:3px;letter-spacing:0;overflow-wrap:anywhere}
+#linkItems [data-state=working]{background:linear-gradient(90deg,#9200205c,transparent)}
+#linkItems [data-state=working] output{
+  display:block;border-radius:16px;min-width:68px;padding:5px 7px;text-align:center;
+  background:linear-gradient(to top,#b00120 var(--fill,0%),#270c15 var(--fill,0%));
+  color:white;font-size:12px;box-shadow:inset 0 0 0 1px #ff879955
+}
+#linkItems [data-state=done] output{color:#8eeac9}
+#linkDialog .linkOptions label{display:grid;grid-template-columns:100%;flex:1;min-width:0;gap:6px}
+#linkDialog select{width:100%;min-width:0}
+#linkDialog .buttons{flex-wrap:wrap}
+#linkRun,#linkCancel{flex:1}
+#linkContinue{flex:2}
+.linkCommand,#linkSetup pre{border:1px solid #ffffff1c;background:#0003;border-radius:16px;padding:10px 14px}
+.linkCommand{justify-content:space-between}
+.linkCommand code{user-select:all}
+#linkSetup summary{cursor:pointer;color:#ffb8c2;font-weight:600}
+#linkSetup a{color:#ffb8c2}
+@media(max-width:440px){
+  .importChoices :is(#add,#linkHome){font-size:13px;padding-inline:10px;gap:5px}
+  #linkDialog{padding:17px}
+  #linkDialog .quickHead h2{font-size:20px}
+  #linkDialog select{font-size:12px;padding:0 4px}
+  .quickChoices :is(#quickPick,#quickLink){font-size:12px;padding-inline:8px;gap:6px}
+  .quickChoices #quickPick svg{display:none}
+  #linkCopy svg{display:none}
+}
+@media(max-height:530px){
+  .importChoices :is(#add,#linkHome){height:40px;font-size:13px;padding-inline:12px}
+  .quickChoices{margin:10px 0}
+  #quickLink{height:46px}
+}
+@media(max-height:530px) and (max-width:500px){
+  .drop-glass{flex-direction:column;gap:8px}
+}
+@media(max-height:680px){
+  #linkDialog{padding:15px}
+  #linkDialog .quickHead{margin-bottom:8px}
+  #linkDialog #linkSelection{margin:0}
+  #linkDialog .linkCheck{min-height:32px}
+  #linkItems{max-height:clamp(90px,calc(90dvh - 387px),168px);margin:4px 0 8px}
+  #linkDialog p{margin:10px 0;font-size:13px}
+}
