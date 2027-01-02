@@ -42,6 +42,10 @@ Work on the first three milestones runs in parallel. The editor and CLI share lo
 
 Use Hemitone dialogs for confirmations, keep ribbon labels free of trailing dots and distinguish local processing from any future URL download feature.
 
+## Security and resource checks
+
+See [the review](SECURITY-RESOURCES.md) for storage behavior, cancellation tests, memory limits and outstanding verification.
+
 ## Hardware and accessibility verification
 
 1. Verify audible playback on iPhone Safari with the ringer silenced, after an interruption and after microphone use. Emulated mobile tests verify session selection and samples at the Web Audio destination. Test touch editing and Quick Convert on physical phones. Measure peak memory during import, waveform zoom and batch conversion. Current tests use emulated touch and estimate canvas storage.
