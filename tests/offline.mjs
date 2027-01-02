@@ -1,6 +1,8 @@
 import {chromium,firefox,webkit} from 'playwright-core'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {types} from '../assets.mjs'
+import {siteHeaders} from '../site-headers.mjs'
 process.env.PORT='0'
 process.env.SERVE_DIST='1'
 const {server}=await import('../serve.mjs')
@@ -20,7 +22,13 @@ try {
         await caches.open('hemitone-shell-old')
         await caches.open('other-cache')
       })
-      await page.goto(url)
+      const response=await page.goto(url)
+      const rules=readFileSync(new URL('../dist/_headers',import.meta.url),'utf8').split('\n')
+      assert.equal(rules[0],'/*')
+      for(const [header,value] of Object.entries(siteHeaders)) {
+        assert.ok(rules.includes('  '+header+': '+value))
+        assert.equal(await response.headerValue(header),value)
+      }
       await page.waitForFunction(()=>navigator.serviceWorker.controller!==null)
       if(engine===chromium) {
         const session=await page.context().newCDPSession(page)
@@ -63,6 +71,13 @@ try {
       await page.click('#save')
       const file=await ready
       assert.ok(readFileSync(await file.path()).length>10000)
+      // Editor imports and downloads must never join the offline shell.
+      const shell=await page.evaluate(async()=>{
+        const key=(await caches.keys()).find(k=>k.startsWith('hemitone-shell-'))
+        return (await (await caches.open(key)).keys()).map(r=>r.url)
+      })
+      const expected=['',...Object.keys(types).filter(name=>name!=='sw.js')]
+      assert.deepEqual(shell.sort(),expected.map(path=>url+'/'+path).sort())
       assert.deepEqual(errors,[])
       console.log(engine.name(),page.context().browser().version(),'offline reload, project round trip, generation, metering and MP3 passed')
     } catch(e) {

@@ -1,7 +1,7 @@
 import {globSync,lstatSync,readdirSync,statSync} from 'node:fs'
 import {mkdir} from 'node:fs/promises'
 import {dirname,extname,join,parse,resolve} from 'node:path'
-import {convert} from './audio.mjs'
+import {convert,job} from './audio.mjs'
 import {estimate} from './presets.mjs'
 
 const media=new Set('wav wave aif aiff flac mp3 m4a m4b mp4 aac ogg oga opus webm mkv mka mov asf wma'.split(' '))
@@ -60,6 +60,7 @@ export async function batch(args) {
   const reserved=new Set(entries.map(entry=>identity(resolve(entry.input))))
   let succeeded=0
   for(const [i,{input,error}] of entries.entries()) {
+    job.signal.throwIfAborted()
     try {
       if(error) throw Error(error)
       const dir=outputDir||dirname(input)
@@ -71,6 +72,7 @@ export async function batch(args) {
       succeeded++
       if(!json) console.log(input+' -> '+output+(args.estimate?' · '+(result.estimatedBytes===null?result.basis:'~'+result.estimatedBytes+' bytes'):''))
     } catch(e) {
+      if(job.signal.aborted) throw e
       results.push({ok:false,input,error:e.message})
       if(!json) console.error(input+': '+e.message)
     }

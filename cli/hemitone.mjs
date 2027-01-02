@@ -4,7 +4,7 @@ import {extname,parse,resolve,join} from 'node:path'
 import {applyPreset,estimate,presets} from './presets.mjs'
 import {editOptions} from './editing.mjs'
 import {batch,discover} from './batch.mjs'
-import {analyze,convert,formats} from './audio.mjs'
+import {analyze,convert,formats,job} from './audio.mjs'
 import {readFileSync,statSync} from 'node:fs'
 
 const pkg=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8'))
@@ -39,7 +39,7 @@ Formats: wav, aiff, flac, mp3, m4a, aac, ogg, opus
   hemitone batch downloads "takes/**/*.wav" --to flac -d out --json
 
 Folders scan one level. Quote ** globs for nested files. Name conflicts get (2), (3)…
-Exit: 0 success, 1 failed, 2 usage, 3 partial success.
+Exit: 0 success, 1 failed, 2 usage, 3 partial success, 130 interrupted, 143 terminated.
 Requires ffmpeg and ffprobe on PATH. Existing files are never replaced.`
 
 function usage(message) {
@@ -60,7 +60,7 @@ function options() {
     version:pkg.version,localOnly:true,commands:['convert','batch','analyze','spectrum','spectrogram','normalize'],
     formats,presets,editRanges:{tempo:[50,200],pitch:[-12,12],denoise:[1,30]},
     normalize:{formats:['wav','flac','aiff'],lufs:[-36,-9]},
-    exitCodes:{success:0,failure:1,usage:2,partial:3},help
+    exitCodes:{success:0,failure:1,usage:2,partial:3,interrupted:130,terminated:143},help
   }):help
   if(v.version) return pkg.version
   if(!['analyze','convert','batch'].includes(command) || !path || (command==='analyze' && extra.length))
@@ -108,6 +108,10 @@ function options() {
   return {...opts,command,input,output}
 }
 
+const interrupt=()=>job.abort(Object.assign(Error('Interrupted.'),{exitCode:130}))
+const terminate=()=>job.abort(Object.assign(Error('Terminated.'),{exitCode:143}))
+process.once('SIGINT',interrupt)
+process.once('SIGTERM',terminate)
 try {
   if(['spectrum','spectrogram','normalize'].includes(process.argv[2]) &&
      !process.argv.slice(3).some(a=>['-h','--help','-v','--version'].includes(a))) {
@@ -117,6 +121,10 @@ try {
 } catch(e) {
   console.error('hemitone: '+e.message)
   process.exitCode=e.usage?2:1
+} finally {
+  process.off('SIGINT',interrupt)
+  process.off('SIGTERM',terminate)
+  if(job.signal.aborted) process.exitCode=job.signal.reason.exitCode
 }
 
 async function main() {

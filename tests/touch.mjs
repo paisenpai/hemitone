@@ -123,6 +123,9 @@ try {
   assert.ok(editor<=2*4096*220*4,'Zoomed waveforms exceed mobile pixel budget')
   console.log('Emulated mobile · estimated RGBA bytes and median synchronous zoom time',
     {home,editor,ms:timings[6]})
+  for(let i=0;i<9;i++) await page.tap('#copy')
+  assert.equal(await page.locator('.clip canvas').count(),11)
+  assert.ok(await canvasBytes()<=32*1024**2,'Shared sources exceeded aggregate mobile canvas budget')
   assert.deepEqual(errors,[])
   console.log('Touch recording, ruler scrolling and selection passed')
 } finally {await browser.close();server.close()}

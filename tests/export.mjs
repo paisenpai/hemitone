@@ -44,6 +44,7 @@ try {
     const note=document.querySelector('#note')
     const observer=new MutationObserver(()=>{
       if(!note.textContent.startsWith('Encoding')) return
+      window.partialFill=document.querySelector('#save').style.getPropertyValue('--fill')
       observer.disconnect()
       document.querySelector('#cancel').click()
     })
@@ -52,6 +53,17 @@ try {
   })
   await page.getByText('Export canceled').waitFor()
   assert.equal(downloads,0)
+  assert.equal(await page.evaluate(()=>window.partialFill),'45%')
+  assert.equal(await page.textContent('#save'),'Download')
+  assert.equal(await page.locator('#save').evaluate(el=>el.style.getPropertyValue('--fill')),'')
+  await page.evaluate(()=>{
+    const button=document.querySelector('#save')
+    window.fills=[]
+    new MutationObserver(()=>{
+      const amount=button.style.getPropertyValue('--fill')
+      if(amount) window.fills.push(parseInt(amount))
+    }).observe(button,{attributes:true,attributeFilter:['style']})
+  })
   async function save(format,mode) {
     await click('#export')
     await page.selectOption('#source',mode)
@@ -64,6 +76,9 @@ try {
   }
   const decode=file=>execFileSync('ffmpeg',['-v','error','-i',file,'-ac','1','-f','s16le','-'],{maxBuffer:4e6})
   const zip=await save('wav','batch')
+  const fills=await page.evaluate(()=>window.fills)
+  assert.equal(fills.at(-1),100)
+  assert.deepEqual(fills,[...fills].sort((a,b)=>a-b))
   const names=execFileSync('tar',['-tf',zip],{encoding:'utf8'}).trim().split(/\r?\n/)
   assert.deepEqual(names,['01 Tone.wav','02 Tone copy.wav'])
   execFileSync('tar',['-xf',zip,'-C',dir])

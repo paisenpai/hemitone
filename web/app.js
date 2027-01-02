@@ -1,6 +1,6 @@
 import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
 import {exportAudio,exportMinutes} from './export.js'
-import {quickConvert} from './quick.js'
+import {quickConvert,mediaDuration} from './quick.js'
 import {showSpectrum,normalizeLoudness} from './analysis.js'
 import {editBuffer} from './editing.js'
 import {menuBar} from './menus.js'
@@ -28,7 +28,6 @@ const icons = {
   remove:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
   out:'M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0M15 15l6 6M7 10h6',
   fit:'M3 4v16M21 4v16M6 12h12M9 9l-3 3 3 3m6-6 3 3-3 3',
-  shield:'M12 2L3 6v6q1 7 9 10 8-3 9-10V6Z M8 12l3 3 5-6',
   keyboard:'M2 5h20v14H2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8'
 }
 icons.in = icons.out+'M10 7v6'
@@ -393,8 +392,9 @@ function splitIndex(t) {
   return t.clips.findIndex(c=>frame(cursor-c.start)>0 && frame(cursor-c.start)<c.length-.5/rate)
 }
 const coarse=matchMedia('(pointer: coarse)')
+let waveformLimit=12000
 function waveform(canvas,t,color) {
-  const w=canvas.width=Math.min(coarse.matches?4096:12000,Math.max(1,Math.ceil(t.length*scale*2)))
+  const w=canvas.width=Math.min(waveformLimit,Math.max(1,Math.ceil(t.length*scale*2)))
   canvas.height=220
   const c=canvas.getContext('2d')
   const step=t.peaks.length/t.buffer.duration
@@ -529,6 +529,10 @@ function draw() {
   const span=Math.max(width,Math.ceil(duration()*scale+width*.12))
   $('surface').style.width=span+side+'px'
   drawRuler(span)
+  // Bound aggregate canvas pixels even when many clips share a tiny source.
+  const clipCount=tracks.reduce((sum,t)=>sum+t.clips.length,0)
+  const pixelBytes=(coarse.matches?32:96)*1024**2
+  waveformLimit=Math.min(coarse.matches?4096:12000,Math.max(1,Math.floor(pixelBytes/(220*4*Math.max(1,clipCount)))))
   $('tracks').replaceChildren()
   tracks.forEach((t,i)=>{
     const row=document.createElement('div')
@@ -877,6 +881,9 @@ async function load(files,at=0,remember=true,existingKey) {
     hint('Opening '+file.name+'…')
     try {
       if(file.size>256*1024**2) throw Error('File exceeds 256 MiB')
+      // Reject known long recordings before allocating their decoded PCM.
+      if(file.size>8*1024**2 && await mediaDuration(file)>1201)
+        throw Error('Over 20 minutes. Use Quick Convert for longer files.')
       const bytes=await file.arrayBuffer()
       let key=existingKey
       if(remember) {
@@ -974,7 +981,7 @@ function options() {
   $('quality').hidden=!mp3
   const batch=$('source').value==='batch'
   $('note').textContent=(batch?'One file per track · ':mp3?'Bitrate in kbps · ':'16-bit PCM · ')+exportMinutes+' min max'
-  $('save').textContent=batch?'Download ZIP':'Download'
+  $('saveLabel').textContent=batch?'Download ZIP':'Download'
 }
 $('source').onchange=$('format').onchange=options
 $('export').onclick=()=>{
@@ -996,12 +1003,25 @@ $('settings').querySelector('form').onsubmit=async event=>{
   event.preventDefault()
   if(exporting) return
   exporting=new AbortController()
+  const button=$('save'),label=$('saveLabel'),idle=label.textContent
+  const progress=(message,fraction)=>{
+    if(exporting.signal.aborted) return
+    const percent=Math.floor(fraction*100)+'%'
+    button.style.setProperty('--fill',percent)
+    label.textContent=percent
+    $('note').textContent=message
+  }
+  progress('Rendering',0)
   const controls=$('settings').querySelectorAll('#save,select')
   for(const el of controls) el.disabled=true
   try {
     const mode=$('source').value,format=$('format').value
     const settings={mode,format,volume:volume(),channels:+$('channels').value,rate:+$('rate').value,bitrate:+$('bitrate').value}
-    const blob=await exportAudio(snapshot().tracks,active,range,settings,exporting.signal,message=>$('note').textContent=message)
+    const blob=await exportAudio(snapshot().tracks,active,range,settings,exporting.signal,progress)
+    progress('Preparing download',1)
+    // Let the final fill paint before the native download closes this dialog.
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      await new Promise(resolve=>setTimeout(resolve,230))
     exporting.signal.throwIfAborted()
     const link=document.createElement('a')
     const name=$('name').value.trim()
@@ -1020,6 +1040,8 @@ $('settings').querySelector('form').onsubmit=async event=>{
     } else $('note').textContent='Export failed. '+error.message
   } finally {
     exporting=null
+    label.textContent=idle
+    button.style.removeProperty('--fill')
     for(const el of controls) el.disabled=false
   }
 }
@@ -1459,14 +1481,14 @@ async function applyEffect(action) {
   const changesLength=mode===20 || mode==='tempo'
   hint(['analyze','spectrogram','spectrum'].includes(mode)?'Analyzing…':'Applying '+name+'…')
   try {
-    let buffer=new AudioBuffer({numberOfChannels:t.buffer.numberOfChannels,length,sampleRate:rate})
-    for(let i=0;i<buffer.numberOfChannels;i++) t.buffer.copyFromChannel(buffer.getChannelData(i),i,offset)
-    let peaks,report
     if(mode==='spectrum'||mode==='spectrogram') {
-      await showSpectrum(buffer,from,to,mode)
+      await showSpectrum(t.buffer,offset+from,offset+to,mode)
       hint('Ready')
       return
     }
+    let buffer=new AudioBuffer({numberOfChannels:t.buffer.numberOfChannels,length,sampleRate:rate})
+    for(let i=0;i<buffer.numberOfChannels;i++) t.buffer.copyFromChannel(buffer.getChannelData(i),i,offset)
+    let peaks,report
     if(mode==='loudness') {
       report=await normalizeLoudness(buffer,from,to,value)
       peaks=await processBuffer(buffer,'peaks')

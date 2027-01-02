@@ -73,9 +73,7 @@
 <button data-i="plus" id="add">Import audio</button>
 <small>MP3 · WAV · FLAC · OGG · M4A · OPUS</small>
 <button id="quick" class="primary" aria-haspopup="dialog" aria-labelledby="quickLabel" aria-describedby="quickHint">
-<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18l-5-5M21 17H3l5 5"/></svg>
 <span><span id="quickLabel">Quick convert</span><span id="quickHint">One file or a batch</span></span>
-<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
 </button>
 </div>
 </div>
@@ -113,7 +111,7 @@
 <aside>
 <div id="hint" class="ready" role="status">Ready</div>
 </aside>
-<footer><span data-i="shield"><output id="autosave">Local processing</output></span><span id="duration">Duration 00:00.000</span><span>44.1 kHz</span><button id="help" data-i="keyboard">Shortcuts</button></footer>
+<footer><span><output id="autosave"></output></span><span id="duration">Duration 00:00.000</span><span>44.1 kHz</span><button id="help" data-i="keyboard">Shortcuts</button></footer>
 <dialog id="library" aria-labelledby="libraryTitle">
 <div class="library-head">
 <h2 id="libraryTitle">Projects</h2>
@@ -229,7 +227,7 @@
 <label>Channels<select id="channels"><option value="2">Stereo</option><option value="1">Mono</option></select></label>
 <label id="quality" hidden>Bitrate<select id="bitrate"><option>128</option><option selected>192</option><option>256</option><option>320</option></select></label>
 <p id="note"></p>
-<div class="buttons"><button type="button" id="cancel">Cancel</button><button id="save" class="primary" data-i="export">Download</button></div>
+<div class="buttons"><button type="button" id="cancel">Cancel</button><button id="save" class="primary"><i aria-hidden="true"></i><span id="saveLabel">Download</span></button></div>
 </form>
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle"><h2 id="guideTitle">Editor shortcuts</h2>

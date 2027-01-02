@@ -1,8 +1,11 @@
 import {mkdir,writeFile,copyFile} from 'node:fs/promises'
 import {asset,types} from './assets.mjs'
+import {siteHeaders} from './site-headers.mjs'
 
 const output=new URL('./dist/',import.meta.url)
 await mkdir(new URL('fonts/',output),{recursive:true})
+const rules=Object.entries(siteHeaders).map(([key,value])=>'  '+key+': '+value)
+await writeFile(new URL('_headers',output),['/*',...rules,''].join('\n'))
 for(const file of Object.keys(types)) {
   await writeFile(new URL(file,output),await asset(file))
 }

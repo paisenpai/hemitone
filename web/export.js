@@ -55,7 +55,10 @@ async function checksum(blob,signal) {
       if(done) return ~crc
       for(const byte of value) crc=(crc>>>8)^table[(crc^byte)&255]
     }
-  } finally {reader.releaseLock()}
+  } finally {
+    if(signal.aborted) await reader.cancel().catch(()=>{})
+    reader.releaseLock()
+  }
 }
 function record(size) {
   const view=new DataView(new ArrayBuffer(size))
@@ -105,13 +108,16 @@ export async function exportAudio(tracks,active,range,settings,signal,status) {
   let total=0
   for(const [i,job] of jobs.entries()) {
     const prefix=batch?(i+1)+' / '+jobs.length+' · ':''
-    const blob=await encode(job,settings,signal,(stage,f)=>status(prefix+stage+' '+Math.floor(f*100)+'%'))
+    const blob=await encode(job,settings,signal,(stage,f)=>{
+      const fraction=batch ? .95*(i+f)/jobs.length : f
+      status(prefix+stage+' '+Math.floor(f*100)+'%',fraction)
+    })
     if(!batch) return blob
     total+=blob.size
     if(total>1024**3 || jobs.length>65535) throw Error('Batch exceeds 1 GiB or 65,535 tracks.')
     const title=job.name.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,100)
     entries.push({name:String(i+1).padStart(2,'0')+' '+title+'.'+format,blob})
   }
-  status('Packing ZIP…')
+  status('Packing ZIP…',.95)
   return archive(entries,signal)
 }

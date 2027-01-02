@@ -114,7 +114,7 @@ export function recovery(snapshot,restore) {
       if(version!==current) return
       const state=snapshot()
       await write(state)
-      if(current===version) message(state.tracks.length?'Autosaved':'Local processing')
+      if(current===version) message(state.tracks.length?'Autosaved':'')
     }).catch(e=>{
       if(current===version) {dirty=true;failure(e)}
     })
@@ -140,7 +140,7 @@ export function recovery(snapshot,restore) {
     queue=queue.then(async()=>{
       if(stored.size) await remove(db,id)
       stored.clear()
-      if(version===current) message('Local processing')
+      if(version===current) message('')
     }).catch(failure)
   }
   async function choose(discard) {

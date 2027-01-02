@@ -75,7 +75,7 @@ try {
   await c.keyboard.press('Control+s')
   await c.click('#store')
   await c.locator('#saveAs').waitFor({state:'hidden'})
-  await c.waitForFunction(()=>document.querySelector('#autosave').textContent==='Local processing')
+  await c.waitForFunction(()=>document.querySelector('#autosave').textContent==='')
   await c.reload()
   await c.click('#projects')
   await c.locator('#saved strong',{hasText:'Session A'}).waitFor()

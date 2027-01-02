@@ -11,12 +11,13 @@ const presets={
 const size=bytes=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MiB':Math.ceil(bytes/1024)+' KiB'
 
 // Probe local container metadata without decoding the queue into memory.
-function duration(file,signal) {
+export function mediaDuration(file,signal) {
+  signal?.throwIfAborted()
   return new Promise(resolve=>{
     const audio=new Audio(),url=URL.createObjectURL(file)
     function finish() {
       clearTimeout(timeout)
-      signal.removeEventListener('abort',finish)
+      signal?.removeEventListener('abort',finish)
       audio.onloadedmetadata=audio.onerror=null
       const seconds=audio.duration
       audio.removeAttribute('src')
@@ -25,15 +26,34 @@ function duration(file,signal) {
       resolve(Number.isFinite(seconds) && seconds>0?seconds:0)
     }
     const timeout=setTimeout(finish,3000)
-    signal.addEventListener('abort',finish,{once:true})
+    signal?.addEventListener('abort',finish,{once:true})
     audio.onloadedmetadata=audio.onerror=finish
     audio.preload='metadata'
     audio.src=url
   })
 }
+// FileReader can cancel disk I/O. Native audio decoding cannot be interrupted,
+// so check before starting it and discard the decoded buffer after cancellation.
+async function decode(blob,decoder,signal) {
+  signal.throwIfAborted()
+  const bytes=await new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    const abort=()=>reader.abort()
+    reader.onload=()=>resolve(reader.result)
+    reader.onerror=()=>reject(reader.error)
+    reader.onabort=()=>reject(signal.reason)
+    reader.onloadend=()=>signal.removeEventListener('abort',abort)
+    signal.addEventListener('abort',abort,{once:true})
+    reader.readAsArrayBuffer(blob)
+  })
+  signal.throwIfAborted()
+  const buffer=await decoder.decodeAudioData(bytes)
+  signal.throwIfAborted()
+  return buffer
+}
 // Decode ordinary PCM WAVs in bounded blocks. One second of overlap on
 // either side keeps resampling continuous across integer-second boundaries.
-async function wavSource(file,decoder,rate) {
+async function wavSource(file,decoder,rate,signal) {
   const header=await file.slice(0,65536).arrayBuffer()
   const view=new DataView(header)
   const tag=i=>String.fromCharCode(...new Uint8Array(header,i,4))
@@ -46,7 +66,9 @@ async function wavSource(file,decoder,rate) {
       if(![1,3].includes(view.getUint16(fmt,true))) return
       const hz=view.getUint32(fmt+4,true),stride=view.getUint16(fmt+12,true)
       const numberOfChannels=view.getUint16(fmt+2,true)
-      if(!hz || !stride || !n || n%stride || i+8+n>file.size) throw Error('Damaged WAV')
+      const bits=view.getUint16(fmt+14,true)
+      if(!hz || !stride || !n || n%stride || i+8+n>file.size ||
+        stride!==numberOfChannels*Math.ceil(bits/8) || hz*stride>4*1024**2) throw Error('Invalid or unsupported WAV')
       const length=Math.round(n/stride*rate/hz)
       const read=async(start,end)=>{
         const first=Math.max(0,start/rate-1)*hz
@@ -54,8 +76,8 @@ async function wavSource(file,decoder,rate) {
         const prefix=header.slice(0,i+8),patch=new DataView(prefix)
         patch.setUint32(4,i+(last-first)*stride,true)
         patch.setUint32(i+4,(last-first)*stride,true)
-        const bytes=await new Blob([prefix,file.slice(i+8+first*stride,i+8+last*stride)]).arrayBuffer()
-        return {buffer:await decoder.decodeAudioData(bytes),offset:start-Math.round(first*rate/hz)}
+        const chunk=new Blob([prefix,file.slice(i+8+first*stride,i+8+last*stride)])
+        return {buffer:await decode(chunk,decoder,signal),offset:start-Math.round(first*rate/hz)}
       }
       return {length,numberOfChannels,read}
     }
@@ -63,15 +85,16 @@ async function wavSource(file,decoder,rate) {
   }
 }
 
-async function convertFile(file,settings,signal,progress) {
+async function convertFile(file,settings,signal,progress,seconds) {
   if(!file.size) throw Error('Empty file')
   const {rate,format,bitrate}=settings
   const decoder=new OfflineAudioContext(2,1,rate)
-  const wav=await wavSource(file,decoder,rate)
+  const wav=await wavSource(file,decoder,rate,signal)
   signal.throwIfAborted()
-  if(!wav && await duration(file,signal)>7201) throw Error('Over 120 minutes')
+  if(!wav && file.size>=2**31) throw Error('Use the CLI for files of 2 GiB or more')
+  if(!wav && (seconds??await mediaDuration(file,signal))>7201) throw Error('Over 120 minutes')
   signal.throwIfAborted()
-  const source=wav || await decoder.decodeAudioData(await file.arrayBuffer())
+  const source=wav || await decode(file,decoder,signal)
   signal.throwIfAborted()
   if(source.length>7200*rate) throw Error('Over 120 minutes')
   if(source.numberOfChannels>2) throw Error('Mono or stereo only')
@@ -144,7 +167,7 @@ export function quickConvert(canOpen) {
     let low=0,high=0,count=0
     for(const {file,controls} of items) {
       if(!durations.has(file)) {
-        const value=await duration(file,signal)
+        const value=await mediaDuration(file,signal)
         if(signal.aborted) return
         durations.set(file,value)
       }
@@ -226,8 +249,15 @@ export function quickConvert(canOpen) {
   function reset() {items.length=0;list.replaceChildren();refresh()}
   clear.onclick=reset
   dialog.onclose=reset
-  dialog.oncancel=e=>{if(controller){e.preventDefault();controller.abort()}}
-  $('quickClose').onclick=()=>controller?controller.abort():dialog.close()
+  let closing=false
+  function close() {
+    if(!controller) return dialog.close()
+    closing=true
+    status.textContent='Canceling…'
+    controller.abort()
+  }
+  dialog.oncancel=e=>{e.preventDefault();close()}
+  $('quickClose').onclick=close
   $('quickPick').onclick=()=>picker.click()
   picker.onchange=()=>{add([...picker.files]);picker.value=''}
   for(const el of $('quickDefaults').querySelectorAll('select')) el.onchange=()=>{
@@ -256,7 +286,7 @@ export function quickConvert(canOpen) {
     const {signal}=controller
     const entries=[],used=new Set(items.map(item=>item.file.name.toLowerCase()))
     for(const item of items) if(item.output) used.add(item.output.name.toLowerCase())
-    const controls=[...dialog.querySelectorAll('button,select')].filter(el=>el!==run && !el.disabled && !el.matches('.fileSave'))
+    const controls=[...dialog.querySelectorAll('button,select')].filter(el=>el!==run && !el.disabled && !el.matches('.fileSave,#quickClose'))
     controls.forEach(el=>el.disabled=true)
     run.textContent='Cancel'
     let total=0
@@ -275,7 +305,7 @@ export function quickConvert(canOpen) {
               const percent=Math.min(99,Math.floor(f*100))
               detail.textContent=stage+' '+percent+'%'
               fill(item,percent,file.name+' · '+detail.textContent)
-            })
+            },durations.get(file))
             signal.throwIfAborted()
             item.output={name:filename(file,options.format,used),blob}
           }
@@ -314,6 +344,7 @@ export function quickConvert(canOpen) {
       controls.forEach(el=>el.disabled=false)
       run.textContent=result?(items.length===1?'Download '+items[0].controls.format.value.toUpperCase():'Download ZIP'):'Retry'
       run.disabled=!result && items.every(item=>item.output) && total>0xfffe0000
+      if(closing) {closing=false;dialog.close()}
     }
   }
   return (incoming=[])=>{

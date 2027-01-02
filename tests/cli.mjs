@@ -80,6 +80,25 @@ for(const args of [['convert',input],['analyze','https://example.com/test.wav'],
     ['--to','mp3','--channels','3'],['--to','mp3','--sample-rate','1'],['--to','mp3','-o','test.wav']]
     .map(flags=>['convert',input,...flags])]) run(2,args)
 assert.match(run(1,['analyze',input],{...process.env,PATH:dir}),/ffprobe missing/)
+// Deliver the same Node event on Windows, where child.kill('SIGINT') would
+// force termination without giving the app a chance to handle the signal.
+for(const [signal,code] of [['SIGINT',130],['SIGTERM',143]]) {
+  const script=`
+    import {readdirSync} from 'node:fs'
+    const timer=setInterval(()=>{
+      if(readdirSync('.').some(name=>name.startsWith('.hemitone-'))) {
+        clearInterval(timer)
+        process.emit('${signal}')
+      }
+    },1)
+    timer.unref()
+  `
+  const result=spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(script),cli,'batch',input,'silent.wav',
+    '--to','mp3','--name','canceled-{index}'],{cwd:dir,encoding:'utf8',timeout:15000})
+  assert.equal(result.status,code,result.stderr)
+  assert.equal(result.stdout,'')
+  assert.ok(!readdirSync(dir).some(name=>name.startsWith('.hemitone-') || name.startsWith('canceled-')))
+}
 assert.deepEqual(readFileSync(file),original)
 assert.ok(!readdirSync(dir).some(name=>name.startsWith('.hemitone-') || name==='bad.mp3' || name==='short.mp3'))
 console.log('CLI analysis, eight output formats, lossless round-trip, paths and failures passed')

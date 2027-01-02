@@ -18,18 +18,26 @@ export const formats={
 const local=['-v','error','-protocol_whitelist','file','-format_whitelist',
   'wav,aiff,flac,mp3,ogg,mov,mp4,m4a,3gp,3g2,mj2,aac,matroska,webm,asf']
 export const decode=input=>['-nostdin','-xerror',...local,'-i',input,'-map','0:a:0','-vn','-sn','-dn']
+// One CLI invocation owns the queue. Wait for the active child's stdio to
+// close before unlinking its partial output, particularly on Windows.
+export const job=new AbortController()
 export function run(tool,args,onData) {
   return new Promise((resolve,reject)=>{
+    job.signal.throwIfAborted()
     const child=spawn(tool,args,{stdio:['ignore','pipe','pipe'],windowsHide:true})
+    const stop=()=>child.kill('SIGKILL')
+    job.signal.addEventListener('abort',stop,{once:true})
     let diagnostic='',failure
-    child.on('error',err=>reject(err.code==='ENOENT'?Error(tool+' missing. Install FFmpeg and FFprobe on PATH.'):err))
+    child.on('error',err=>{failure=err.code==='ENOENT'?Error(tool+' missing. Install FFmpeg and FFprobe on PATH.'):err})
     child.stderr.on('data',chunk=>{diagnostic=(diagnostic+chunk).slice(-2048)})
     child.stdout.on('data',chunk=>{
-      if(!onData || failure) return
-      try {onData(chunk)} catch(e) {failure=e;child.kill()}
+      if(!onData || failure || job.signal.aborted) return
+      try {onData(chunk)} catch(e) {failure=e;stop()}
     })
     child.on('close',code=>{
-      if(failure) reject(failure)
+      job.signal.removeEventListener('abort',stop)
+      if(job.signal.aborted) reject(job.signal.reason)
+      else if(failure) reject(failure)
       else if(code!==0) reject(Error(tool+' failed: '+(diagnostic.trim()||'no usable audio')))
       else resolve()
     })
@@ -38,7 +46,10 @@ export function run(tool,args,onData) {
 export async function probe(file) {
   let raw=''
   await run('ffprobe',[...local,'-select_streams','a:0','-show_entries',
-    'stream=codec_name,sample_rate,channels:format=duration','-of','json','-i',file],chunk=>{raw+=chunk})
+    'stream=codec_name,sample_rate,channels:format=duration','-of','json','-i',file],chunk=>{
+      if(raw.length+chunk.length>1024**2) throw Error('FFprobe metadata exceeds 1 MiB.')
+      raw+=chunk
+    })
   const data=JSON.parse(raw),stream=data.streams?.[0]
   if(!stream?.channels || !(+stream.sample_rate>0)) throw Error('No audio stream in '+file)
   return {durationSeconds:Number(data.format?.duration)||null,codec:stream.codec_name,sampleRate:+stream.sample_rate,channels:stream.channels}
@@ -63,6 +74,7 @@ export async function convert({input,output,format,channels,rate,bitrate,edits,f
     if(bitrate) args.push('-b:a',bitrate)
     await run('ffmpeg',[...args,'-n',temp])
     const result=await probe(temp)
+    job.signal.throwIfAborted()
     // Publish a complete file atomically, even if another process won the name.
     try {await link(temp,output)} catch(e) {
       if(e.code==='EEXIST') throw conflict()

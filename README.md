@@ -12,6 +12,8 @@ Choose **Quick convert** on the home screen or **File → Quick Convert** inside
 
 Press **Convert**. Each download button fills red as its file converts. Select a full button to save that file or choose **Download ZIP** for the successful files. Duplicate names get numbered suffixes. Batches approaching 4 GiB require individual downloads.
 
+**Cancel** stops the job and keeps the queue and completed results for retry. **Clear** or closing Quick Convert releases those references. Downloads already saved on your device remain. Browser decoding already in progress may take time to finish.
+
 Files stay out of the editor and library. Quick Convert processes one file at a time and reads standard PCM WAV in chunks. Other formats require browser decoding and enough memory for the decoded file. For long compressed recordings on memory-constrained devices, use the CLI.
 
 ## Command line
@@ -111,6 +113,8 @@ hemitone convert "$1" --to mp3 --bitrate 192k --output "$2" --json
 
 An agent can run `hemitone analyze "take.wav" --json`, inspect `durationSeconds`, `sampleRate`, `channels`, `peakDbfs`, `rmsDbfs` and `clippedSamples`, then convert to a fresh path and read `output` from the result. Silence yields `null` for both dBFS values. A full-scale sample has an absolute value of at least 1.
 
+Handled Ctrl+C and termination signals stop the queue and clean up the active staged conversion. Exit codes **130** and **143** indicate interrupt and termination respectively. Completed files remain.
+
 Exit code **0** means all jobs succeeded, **1** means none succeeded, **2** means invalid arguments and **3** means partial success. Usage errors go to stderr. For JSON batches, read individual errors from the report. Hemitone uses a hard link to publish each finished file without overwriting anything. Use a writable local filesystem that supports hard links. Run `npm run test:cli` and `npm run test:batch` for conversion tests.
 
 ## First mix
@@ -149,6 +153,8 @@ Open **Projects** to search by name, filter by folder or browse starred copies. 
 Opening a project file leaves existing saved copies intact, even with the same name. Press **Ctrl+S** to keep a copy in this browser.
 
 Hemitone autosaves edits in this browser. After a crash, reopen the same site and choose **Restore** to resume the last completed autosave. Clearing site data can erase saved projects and recovery copies.
+
+Canceling an export or a save dialog leaves the imported editor audio intact. Recent imports, saved copies and recovery drafts have separate lifetimes. Remove unwanted entries in **Projects** and discard unwanted recovery copies separately.
 
 **Projects → Audio files** lists up to 100 recent imports. Hemitone keeps up to 24 MiB of original audio in this browser, separate from saved projects and recovery data. If a copy no longer fits, its name and waveform stay in the list. Open a project containing the original audio or use **Locate file** to select a matching backup, even if it was renamed. Removing an entry leaves your projects and disk files alone.
 

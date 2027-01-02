@@ -4,6 +4,7 @@ import {mkdtempSync,unlinkSync,copyFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
+import {types} from '../assets.mjs'
 process.env.PORT='0'
 const {server}=await import('../serve.mjs')
 const browser=await chromium.launch({channel:process.env.BROWSER||'msedge'})
@@ -18,6 +19,54 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto('http://127.0.0.1:'+server.address().port)
   const click=s=>page.click(s)
+  // Cancel while the source read is actually in flight. The queue can retry,
+  // but the file must not enter recent imports, drafts or the offline cache.
+  await click('#quick')
+  await page.setInputFiles('#quickFiles',original)
+  await page.evaluate(()=>{
+    const read=FileReader.prototype.readAsArrayBuffer
+    FileReader.prototype.readAsArrayBuffer=function(blob) {
+      FileReader.prototype.readAsArrayBuffer=read
+      this.addEventListener('abort',()=>{window.readCanceled=true})
+      read.call(this,blob)
+      document.querySelector('#quickRun').click()
+    }
+  })
+  await click('#quickRun')
+  await page.getByText('Conversion canceled').waitFor()
+  assert.ok(await page.evaluate(()=>window.readCanceled))
+  assert.equal(await page.locator('#queue li').count(),1)
+  await click('#quickRun')
+  await page.locator('.fileSave:enabled').waitFor()
+  await click('#quickClear')
+  assert.equal(await page.locator('#queue li').count(),0)
+  await page.setInputFiles('#quickFiles',original)
+  await page.evaluate(()=>{
+    document.querySelector('#quickRun').click()
+    document.querySelector('#quickClose').click()
+  })
+  await page.waitForSelector('#converter',{state:'hidden'})
+  await page.waitForFunction(()=>!document.querySelector('#queue').children.length)
+  assert.equal(await page.inputValue('#quickFiles'),'')
+  const stored=await page.evaluate(async()=>{
+    const counts=[]
+    for(const {name} of await indexedDB.databases()) {
+      const db=await new Promise(resolve=>{indexedDB.open(name).onsuccess=e=>resolve(e.target.result)})
+      for(const store of db.objectStoreNames)
+        counts.push(await new Promise(resolve=>{db.transaction(store).objectStore(store).count().onsuccess=e=>resolve(e.target.result)}))
+      db.close()
+    }
+    const cached=[]
+    for(const name of await caches.keys()) {
+      const cache=await caches.open(name)
+      for(const request of await cache.keys()) cached.push(request.url)
+    }
+    return {records:counts.reduce((sum,n)=>sum+n,0),cached}
+  })
+  assert.equal(stored.records,0)
+  const shell=new Set(['',...Object.keys(types)].map(path=>new URL(path,page.url()).href))
+  assert.deepEqual(stored.cached.filter(url=>!shell.has(url)),[])
+  console.log('Conversion read canceled, retry, clear and active close passed with no persisted data')
   const audio=async()=>{
     await click('#projects')
     await click('.categories button:last-child')
