@@ -1,3 +1,4 @@
+import {editFilters} from './editing.mjs'
 import {spawn} from 'node:child_process'
 import {existsSync} from 'node:fs'
 import {link,lstat,mkdtemp,readFile,unlink,rmdir} from 'node:fs/promises'
@@ -16,8 +17,8 @@ export const formats={
 // Exclude network protocols and playlist demuxers. Never invoke a shell.
 const local=['-v','error','-protocol_whitelist','file','-format_whitelist',
   'wav,aiff,flac,mp3,ogg,mov,mp4,m4a,3gp,3g2,mj2,aac,matroska,webm,asf']
-const decode=input=>['-nostdin','-xerror',...local,'-i',input,'-map','0:a:0','-vn','-sn','-dn']
-function run(tool,args,onData) {
+export const decode=input=>['-nostdin','-xerror',...local,'-i',input,'-map','0:a:0','-vn','-sn','-dn']
+export function run(tool,args,onData) {
   return new Promise((resolve,reject)=>{
     const child=spawn(tool,args,{stdio:['ignore','pipe','pipe'],windowsHide:true})
     let diagnostic='',failure
@@ -34,16 +35,16 @@ function run(tool,args,onData) {
     })
   })
 }
-async function probe(file) {
+export async function probe(file) {
   let raw=''
   await run('ffprobe',[...local,'-select_streams','a:0','-show_entries',
-    'stream=codec_name,sample_rate,channels','-of','json','-i',file],chunk=>{raw+=chunk})
-  const stream=JSON.parse(raw).streams?.[0]
+    'stream=codec_name,sample_rate,channels:format=duration','-of','json','-i',file],chunk=>{raw+=chunk})
+  const data=JSON.parse(raw),stream=data.streams?.[0]
   if(!stream?.channels || !(+stream.sample_rate>0)) throw Error('No audio stream in '+file)
-  return {codec:stream.codec_name,sampleRate:+stream.sample_rate,channels:stream.channels}
+  return {durationSeconds:Number(data.format?.duration)||null,codec:stream.codec_name,sampleRate:+stream.sample_rate,channels:stream.channels}
 }
 
-export async function convert({input,output,format,channels,rate,bitrate}) {
+export async function convert({input,output,format,channels,rate,bitrate,edits,filter}) {
   const conflict=()=>Error('Output exists: '+output+'. Choose another --output path.')
   try {await lstat(output);throw conflict()} catch(e) {if(e.code!=='ENOENT') throw e}
   const source=await probe(input)
@@ -55,6 +56,9 @@ export async function convert({input,output,format,channels,rate,bitrate}) {
   try {
     const args=[...decode(input),'-abort_on','empty_output','-map_metadata','-1','-map_chapters','-1',
       '-ac',count,'-ar',hz,'-c:a',spec.codec]
+    const filters=editFilters(edits,source.sampleRate)
+    if(filter) filters.push(filter)
+    if(filters.length) args.push('-af',filters.join(','))
     if(format==='flac') args.push('-sample_fmt','s16')
     if(bitrate) args.push('-b:a',bitrate)
     await run('ffmpeg',[...args,'-n',temp])

@@ -201,9 +201,10 @@ function flac(pcm,rate,count,final) {
       parts.push(info)
     }
     const id=frameNumber++
-    // One hour at 48 kHz takes fewer than 65536 frames.
+    // Two hours at 48 kHz exceeds the three-byte FLAC frame index.
     const number=id<128?[id]:id<2048?[192|(id>>6),128|(id&63)]:
-      [224|(id>>12),128|((id>>6)&63),128|(id&63)]
+      id<65536?[224|(id>>12),128|((id>>6)&63),128|(id&63)]:
+      [240|(id>>18),128|((id>>12)&63),128|((id>>6)&63),128|(id&63)]
     const frame=new Uint8Array(n-42+number.length-1)
     frame.set(file.subarray(42,46))
     frame.set(number,4)

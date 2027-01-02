@@ -10,6 +10,7 @@
 <link rel="preload" href="fonts/syne.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="analysis.css">
 <header>
 <strong><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 5V35 M31 5V35 M2.5 16V24 M37.5 16V24 M9 20H13L16.5 14L21 27L25 18L27 20H31"/></svg>HEMITONE</strong>
 <button id="projects" title="Projects and saved files" data-i="folder"><span>Projects</span></button>
@@ -180,13 +181,21 @@
 <div class="quickHead"><h2 id="quickTitle">Quick convert</h2><button id="quickClose" data-i="close" title="Close converter"></button></div>
 <input id="quickFiles" type="file" multiple hidden accept="audio/*,.wav,.aiff,.mp3,.m4a,.ogg,.opus,.flac,.aac,.webm">
 <button id="quickPick" data-i="import" autofocus>Drop files or choose audio</button>
-<ul id="queue" aria-label="Conversion queue"></ul>
+<fieldset id="quickDefaults"><legend>Apply to all</legend>
+<div class="quickOptions" id="quickPresetRow">
+<label>Preset<select id="quickPreset"><option value="">Custom</option><option value="voice">Voice</option><option value="music">Music</option><option value="archive">Archive</option><option value="video">Video</option></select></label>
+<label>Channels<select id="quickChannels"><option value="0">Original</option><option value="1">Mono</option><option value="2">Stereo</option></select></label>
+</div>
 <div class="quickOptions">
 <label>Format<select id="quickFormat"><option value="mp3">MP3</option><option value="wav">WAV</option><option value="flac">FLAC</option><option value="aiff">AIFF</option></select></label>
 <label id="quickQuality">Bitrate<select id="quickBitrate"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label>
 <label>Sample rate<select id="quickRate"><option value="32000">32 kHz</option><option value="44100" selected>44.1 kHz</option><option value="48000">48 kHz</option></select></label>
 </div>
+</fieldset>
+<ul id="queue" aria-label="Conversion queue"></ul>
+<div id="quickMeter" hidden role="progressbar" aria-label="Conversion progress" aria-valuemin="0" aria-valuemax="100"><div></div></div>
 <div class="quickHead"><span id="quickStatus" role="status">No files selected</span><button id="quickClear" hidden>Clear</button></div>
+<span id="quickEstimate" hidden></span>
 <button id="quickRun" class="primary" disabled>Convert</button>
 </dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">

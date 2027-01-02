@@ -8,9 +8,11 @@ Drop two recordings onto the timeline, line them up and export one mix. Or open 
 
 ## Quick convert
 
-Choose **Quick convert** on the home screen or **File → Quick Convert** inside a project. Drop files into the converter or use the file picker. Select MP3, WAV, FLAC or AIFF, set the sample rate and choose a bitrate for MP3. Press **Convert**, then **Download ZIP**. A single input gets a direct download.
+Choose **Quick convert** on the home screen or **File → Quick Convert** inside a project. Drop up to 100 mono or stereo files, each up to **120 minutes**. Choose a preset under **Apply to all** or set each row’s format, sample rate, channels and lossy bitrate. Available outputs are MP3, WAV, FLAC, AIFF and, on supported browsers, Opus at 48 kHz.
 
-Each row shows its output name or error. If one file fails, the ZIP still includes the successful files. Duplicate names get numbered suffixes. Files are processed one at a time, outside the timeline and Audio files library. The browser must support decoding the input. Each batch accepts up to 100 mono or stereo files, 256 MiB and 20 minutes each, with a combined output limit of 1 GiB.
+Press **Convert**. Use the download arrow beside any completed file or choose **Download ZIP** for the successful files. Duplicate names get numbered suffixes. Batches approaching 4 GiB require individual downloads.
+
+Files stay out of the editor and library. Quick Convert processes one file at a time and reads standard PCM WAV in chunks. Other formats require browser decoding and enough memory for the decoded file. For long compressed recordings on memory-constrained devices, use the CLI.
 
 ## Command line
 
@@ -18,7 +20,7 @@ Install Node.js 22 or newer and put both `ffmpeg` and `ffprobe` on your PATH. Th
 
 ```sh
 npm pack ./cli
-npm install -g ./hemitone-0.2.0.tgz
+npm install -g ./hemitone-0.3.0.tgz
 hemitone --help
 hemitone convert input.wav --to mp3
 hemitone batch recordings --to mp3 --output-dir listening
@@ -56,6 +58,23 @@ hemitone batch "sessions/**/*.wav" --to flac --name "{index}-{name}" -d archive 
 Use `batch` for a consistent result shape, even with one file. `convert` also switches to batch mode for multiple inputs, folders, globs, `--output-dir` or `--name`. Folders include common audio and media extensions at the top level. Quote globs to let Hemitone expand them, using `**` to include subfolders. A literal file such as `session [id].webm` takes priority over pattern matching.
 
 Hemitone resolves the queue before writing. It keeps argument order, sorts each expansion and skips repeated paths. Outputs go beside the inputs unless you specify `-d` or `--output-dir`, which creates the folder if needed. The default stem is `{name}`. Add `{index}` for the one-based queue position, starting at 01. Hemitone supplies the extension and adds ` (2)`, ` (3)` and so on for collisions. Single-file `-o` still refuses an existing destination.
+
+### Presets, editing and analysis
+
+Use `--preset` instead of `--to` for voice (mono MP3 at 128 kbps), music (MP3 at 320 kbps), archive (48 kHz FLAC) or video (48 kHz WAV). Add `--estimate` to inspect approximate output bytes without writing files. Unknown estimates appear as `null`. Agents can read commands, formats, presets, ranges and exit codes with `hemitone --help --json`.
+
+```sh
+hemitone batch downloads --preset voice -d speech --estimate --json
+hemitone batch downloads --preset voice --denoise 10 -d speech --json
+hemitone convert take.wav --tempo 110 --pitch=-2 --to wav -o edited.wav
+hemitone spectrum take.wav --json
+hemitone spectrogram take.wav -o frequencies.svg
+hemitone normalize take.wav --lufs=-16 -o leveled.flac --json
+```
+
+Tempo runs from 50 to 200 percent, pitch from −12 to +12 semitones and noise reduction from 1 to 30 dB. In the editor select a passage and use **Effect → Pitch and Tempo** or **Noise Removal and Repair**. The CLI uses FFmpeg filters, so results can differ slightly.
+
+For mono or stereo, use **Analyze → Plot Spectrum** or **Spectrogram** to inspect frequencies and save an SVG. **Effect → Volume and Compression → Loudness Normalization** targets −36 to −9 LUFS with a −1 dBFS sample peak ceiling. It needs at least 400 ms of measurable audio. CLI normalization writes WAV, FLAC or AIFF. Check `achievedLufs` and `limited` when peaks prevent reaching the target.
 
 ### Local files from yt-dlp
 
@@ -137,7 +156,7 @@ Every format supports mono or stereo at 32, 44.1 or 48 kHz. Tags and cover art a
 
 **Input** depends on the browser. Tested in Edge on Windows with WAV, MP3, FLAC, Ogg Vorbis, Opus, M4A and AAC. AIFF export works, but AIFF import failed in Edge.
 
-**Limits** are 256 MiB and 20 minutes per input, with up to 512 MiB of decoded source audio per project. All four formats render in 10-second chunks and support up to 60 minutes per file.
+**Editor limits** are 256 MiB and 20 minutes per input, with up to 512 MiB of decoded source audio per project. All four formats render in 10-second chunks and support up to 60 minutes per file.
 
 ## Development
 
@@ -158,7 +177,7 @@ The desktop previews use separate local storage from the website. The desktop wo
 
 ### Compatibility checks
 
-Run `npm test` for the browser suite, including keyboard focus, accessibility tree values and emulated touch gestures. The mobile test estimates RGBA storage for the background and waveform canvases only. Physical devices and screen readers need separate testing.
+Run `npm run test:quick-long` for the two-hour conversion boundary. Run `npm test` for the browser suite, including keyboard focus, accessibility tree values and emulated touch gestures. The mobile test estimates RGBA storage for the background and waveform canvases only. Physical devices and screen readers need separate testing.
 
 Run `npm run test:pwa` with Chrome installed to install a temporary local app, verify an update across standalone launches and uninstall the test app. Run `npm run test:recording` for a simulated ten-second take. With headphones connected, `node tests/recording.mjs --real-mic` uses the default microphone and 2% app monitoring in a disposable Edge profile. It reports timing and peak level without exporting audio. A single short take includes recorder startup and codec padding, so it cannot establish long-term drift. Run `npm run test:drift` to compare 12 synthetic markers over 55 seconds without using the microphone. This checks recorder and decoder timing independently of physical audio hardware.
 

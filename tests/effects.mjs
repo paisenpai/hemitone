@@ -32,6 +32,24 @@ try {
   await page.click('#apply')
   await page.locator('.clip').waitFor()
   const original=await samples()
+  const labels=await page.evaluate(()=>{
+    const labels=[]
+    const scan=id=>Array.from(document.querySelectorAll(id+' button'),el=>{
+      labels.push(el.firstChild.textContent.trim())
+      return el
+    })
+    for(const top of scan('#menus')) {
+      top.click()
+      for(const group of scan('#fx')) if(group.hasAttribute('aria-haspopup')&&!group.disabled) {
+        group.click()
+        scan('#flyout')
+      }
+      top.click()
+    }
+    return labels
+  })
+  assert.ok(labels.includes('White Noise') && labels.includes('Change Tempo'))
+  for(const label of labels) assert.doesNotMatch(label,/(?:…|\.\.\.)$/)
   assert.equal(original.length,44100)
   await submenu('Tracks','Pan','Left')
   const panned=await samples()
@@ -57,7 +75,7 @@ try {
   assert.equal(await page.inputValue('#toTime'),'00:00:00.500')
   await menu('Select')
   await command('None')
-  for(const name of ['Chirp · 100 Hz to 8 kHz','White Noise…','Silence…']) {
+  for(const name of ['Chirp · 100 Hz to 8 kHz','White Noise','Silence']) {
     await menu('Generate')
     await command(name)
     await page.fill('#amount','0.5')
@@ -67,7 +85,7 @@ try {
     const sequence=await samples()
     assert.equal(sequence.length,original.length*2)
     assert.deepEqual(sequence.slice(0,original.length),original)
-    assert.equal(sequence.slice(original.length).some(v=>v!==0),name!=='Silence…')
+    assert.equal(sequence.slice(original.length).some(v=>v!==0),name!=='Silence')
     await page.click('#undo')
     await page.click('#undo')
   }
@@ -86,8 +104,9 @@ try {
       await menu('Effect')
       await command(group)
       await page.locator('#flyout').getByText(label,{exact:true}).click()
-      const name=label.replace(/…$/,'')
-      if(name!==label) {
+      const name=label
+      assert.doesNotMatch(label,/(?:…|\.\.\.)$/)
+      if(await page.isVisible('#parameter')) {
         if(name==='Hard Limiter') await page.fill('#amount','-20')
         if(name==='Amplify') await page.fill('#amount','-6')
         if(name==='Noise Gate') await page.fill('#amount','-6')
@@ -95,7 +114,7 @@ try {
       }
       await page.getByText(name+' applied',{exact:false}).waitFor()
       const result=await samples()
-      if(name==='Change Speed and Pitch') assert.equal(result.length,Math.round(22050/1.1)*2)
+      if(name==='Change Speed and Pitch' || name==='Change Tempo') assert.equal(result.length,Math.round(22050/1.1)*2)
       else assert.equal(result.length,original.length)
       if(name!=='Remove DC Offset') assert.ok(result.some((v,i)=>v!==original[i]),name)
       if(name==='Invert') assert.ok(result.every((v,i)=>Math.abs(v+original[i])<=1))
@@ -112,9 +131,9 @@ try {
       console.log(name)
     }
   }
-  assert.equal(count,21)
+  assert.equal(count,25)
   await menu('Analyze')
-  await command('Audio Statistics…')
+  await command('Audio Statistics')
   await page.getByText(/Peak  -13.98/).waitFor()
   await close()
   await page.setViewportSize({width:375,height:740})
@@ -123,7 +142,7 @@ try {
   await page.screenshot({path:'tests/tmp/menu-mobile.png'})
   await page.getByRole('menuitem',{name:'Back to Effect'}).click()
   await command('Noise Removal and Repair')
-  await page.locator('#flyout').getByText('Noise Gate…').click()
+  await page.locator('#flyout').getByText('Noise Gate').click()
   await page.click('#dismiss')
   assert.deepEqual(errors,[])
 } finally {

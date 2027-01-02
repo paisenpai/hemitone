@@ -681,19 +681,52 @@ body header #record[aria-pressed=true] span{display:inline;font-variant-numeric:
 #quickLabel{display:block;font-size:19px;font-weight:700;letter-spacing:-.4px}
 #quickHint{display:block;font-size:12px;font-weight:500;color:#fff4f5;margin-top:3px}
 #quickPick:hover{background:#ffffff20}
-#converter{width:min(530px,94vw);max-height:92dvh;background:linear-gradient(145deg,#4614218a,transparent 55%),#19151bf2}
+#converter{width:min(930px,94vw);max-height:92dvh;background:linear-gradient(145deg,#4614218a,transparent 55%),#19151bf2}
 .quickHead{justify-content:space-between}
 .quickHead h2{margin:0;font-size:24px}
 #quickClose,#queue button{padding:0;width:36px;flex:none}
-#quickPick{width:100%;height:78px;margin:20px 0 8px;border:1px dashed #ffbdc352;background:#ffffff08;border-radius:18px}
-#queue{max-height:30dvh;overflow:auto;list-style:none;padding:0;margin:0}
-#queue li{border-bottom:1px solid #ffffff12;font-size:13px;padding:5px 0}
-#queue span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quickPick{width:100%;height:62px;margin:18px 0 16px;border:1px dashed #ffbdc352;background:#ffffff08;border-radius:18px}
+#quickDefaults{display:flex;gap:12px;border:none;padding:0;margin:0 0 16px;min-width:0}
+#quickDefaults legend{font-weight:600;font-size:14px;margin-bottom:10px;padding:0}
+.quickOptions{flex:3;min-width:0}
+#quickPresetRow{flex:2}
+#quickEstimate{color:#d9cbd0;font-size:12px;display:block;margin-top:6px}
+#queue{max-height:34dvh;overflow:auto;list-style:none;padding:0;margin:0 -4px 16px;scrollbar-color:#874050 transparent;scrollbar-width:thin}
+#queue:empty{display:none}
+#queue li{border-top:1px solid #ffffff14;font-size:14px;padding:12px 4px;gap:6px}
+#queue li>div:first-child{flex:1;min-width:0}
+#queue span,#queue small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #queue button{background:transparent;border:none;font-size:20px}
-#queue small{max-width:49%;overflow-wrap:anywhere;color:#ccbdc3;font-size:12px}
-#queue [data-state=done] small{color:#a0e6c8}
+#queue button:hover:enabled{background:#fff1}
+#queue .fileSave{color:#fff;background:#9e061d;border:1px solid #ff718852}
+#queue small{color:#c9b9bf;font-size:12px;margin-top:4px}
+#queue [data-state=done] small{color:#96ddbe}
 #queue [data-state=failed] small{color:#ff979f}
-.quickOptions{margin:20px 0}
+#queue [data-state=working]{background:linear-gradient(90deg,#a90f2c22,transparent)}
+.fileOptions{display:flex;gap:6px}
+.fileOptions select{width:auto;font-size:12px;padding:0 7px;height:34px;border-radius:10px}
+#quickMeter{height:12px;border-radius:99px;background:#10040a;overflow:hidden;box-shadow:inset 0 1px 4px #000b,0 1px 0 #ffffff24;margin:4px 0 12px}
+#quickMeter div{height:100%;border-radius:inherit;background:linear-gradient(#ffb6b86b,transparent 45%,#69001466),linear-gradient(95deg,#830018,#de0628 70%,#ff475c);box-shadow:inset 0 1px 1px #ffb9bc94,0 0 12px #f91035;position:relative;overflow:hidden}
+#quickMeter div:after{content:'';position:absolute;inset:1px 0 auto;height:50%;background:linear-gradient(105deg,transparent 20%,#ffdee366,transparent 75%);border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+  #quickMeter div{transition:width .2s ease}
+  #quickMeter:not([aria-valuenow="100"]) div:after{animation:glint 2.5s ease-in-out infinite alternate}
+}
+@keyframes glint{from{transform:translateX(-48%)}to{transform:translateX(48%)}}
+@media(min-width:791px){
+  #queue li{display:grid;grid-template-columns:minmax(0,1fr) 364px 36px 36px}
+  #queue li button:last-child{grid-column:4}
+  .fileOptions{display:grid;grid-template-columns:72px 86px 88px 100px}
+  .fileOptions select{width:100%;padding:0 4px}
+}
+@media(max-width:790px){
+  #quickDefaults{display:grid;gap:9px}
+  #queue li{flex-wrap:wrap}
+  .fileOptions{order:3;width:100%;gap:4px}
+  .fileOptions select{flex:1;min-width:0;padding:0 1px;font-size:11px}
+  #queue{max-height:29dvh}
+  #quickPick{height:46px;margin:10px 0}
+}
 .quickOptions label{display:grid;gap:7px;grid-template-columns:1fr;flex:1;font-size:12px;color:#d9cbd0;margin:0;min-width:0}
 .quickOptions select{width:100%;min-width:0}
 #quickStatus{color:#e0d6d9;font-size:13px}

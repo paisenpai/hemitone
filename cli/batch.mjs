@@ -2,6 +2,7 @@ import {globSync,lstatSync,readdirSync,statSync} from 'node:fs'
 import {mkdir} from 'node:fs/promises'
 import {dirname,extname,join,parse,resolve} from 'node:path'
 import {convert} from './audio.mjs'
+import {estimate} from './presets.mjs'
 
 const media=new Set('wav wave aif aiff flac mp3 m4a m4b mp4 aac ogg oga opus webm mkv mka mov asf wma'.split(' '))
 const identity=path=>process.platform==='win32'?path.toLowerCase():path
@@ -62,13 +63,13 @@ export async function batch(args) {
     try {
       if(error) throw Error(error)
       const dir=outputDir||dirname(input)
-      if(outputDir) await mkdir(dir,{recursive:true})
+      if(outputDir && !args.estimate) await mkdir(dir,{recursive:true})
       const stem=template.replace(/\{(name|index)\}/g,(_,key)=>key==='name'?parse(input).name:String(i+1).padStart(2,'0'))
       const output=available(dir,stem,format,reserved)
-      const result=await convert({...args,input,output})
+      const result=await (args.estimate?estimate:convert)({...args,input,output})
       results.push({ok:true,...result})
       succeeded++
-      if(!json) console.log(input+' -> '+output)
+      if(!json) console.log(input+' -> '+output+(args.estimate?' · '+(result.estimatedBytes===null?result.basis:'~'+result.estimatedBytes+' bytes'):''))
     } catch(e) {
       results.push({ok:false,input,error:e.message})
       if(!json) console.error(input+': '+e.message)
@@ -76,6 +77,6 @@ export async function batch(args) {
   }
   const failed=results.length-succeeded
   if(json) console.log(JSON.stringify({succeeded,failed,results}))
-  else console.error(succeeded+' converted, '+failed+' failed')
+  else console.error(succeeded+(args.estimate?' probed, ':' converted, ')+failed+' failed')
   process.exitCode=!failed?0:succeeded?3:1
 }

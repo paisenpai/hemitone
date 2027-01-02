@@ -1,11 +1,11 @@
 import {withAudioWorker,render} from './audio.js'
 
 export const exportMinutes=60
-async function encode(job,settings,signal,progress) {
+export async function encode(job,settings,signal,progress) {
   const {format,channels,rate,bitrate,volume}=settings
   const pcm=format==='wav' || format==='aiff'
   const frames=Math.round((job.to-job.from)*rate)
-  const limit=exportMinutes*60
+  const limit=(job.read?120:exportMinutes)*60
   if(frames<1 || frames>rate*limit) throw Error('Choose audio up to '+limit/60+' minutes for '+format.toUpperCase()+'.')
   const step=rate*10
   const parts=[]
@@ -14,7 +14,7 @@ async function encode(job,settings,signal,progress) {
       signal.throwIfAborted()
       const next=Math.min(frames,i+step)
       progress('Rendering',i/frames)
-      const mix=await render(job.tracks,job.from+i/rate,job.from+next/rate,volume,channels,rate)
+      const mix=job.read?await job.read(i,next):await render(job.tracks,job.from+i/rate,job.from+next/rate,volume,channels,rate)
       signal.throwIfAborted()
       progress('Encoding',(i+next)/2/frames)
       const bytes=await process(mix,{format,bitrate,final:next===frames})
@@ -45,7 +45,7 @@ const table=Uint32Array.from({length:256},(_,n)=>{
   for(let k=0;k<8;k++) n=(n>>>1)^((n&1)?0xedb88320:0)
   return n
 })
-async function checksum(blob,signal) {
+async function checksum(blob,signal,progress) {
   const reader=blob.stream().getReader()
   let crc=-1
   try {
@@ -53,6 +53,7 @@ async function checksum(blob,signal) {
       signal.throwIfAborted()
       const {done,value}=await reader.read()
       if(done) return ~crc
+      progress?.(value.length)
       for(const byte of value) crc=(crc>>>8)^table[(crc^byte)&255]
     }
   } finally {reader.releaseLock()}
@@ -61,12 +62,12 @@ function record(size) {
   const view=new DataView(new ArrayBuffer(size))
   return {bytes:view.buffer,u16:(i,n)=>view.setUint16(i,n,true),u32:(i,n)=>view.setUint32(i,n,true)}
 }
-export async function archive(entries,signal) {
+export async function archive(entries,signal,progress) {
   const files=[],directory=[]
   let offset=0,length=0
   for(const {name,blob} of entries) {
     const text=new TextEncoder().encode(name)
-    const crc=await checksum(blob,signal)
+    const crc=await checksum(blob,signal,progress)
     const local=record(30),central=record(46)
     local.u32(0,0x04034b50)
     central.u32(0,0x02014b50)

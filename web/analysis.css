@@ -1,0 +1,8 @@
+#frequencyView{width:min(860px,96vw);max-height:94dvh}
+#frequencyView h2{margin-bottom:8px}
+#frequencyView p{margin:0 0 16px;color:#efc5ce;font-variant-numeric:tabular-nums}
+#frequencyView>svg{display:block;width:100%;height:auto;fill:#e6d9df;stroke:none;margin-bottom:18px;cursor:crosshair}
+@media(max-width:550px){
+  #frequencyView{padding:16px}
+  #frequencyView p{font-size:12px}
+}

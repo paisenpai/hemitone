@@ -1,4 +1,4 @@
-import {storageName} from './projects.js'
+import {storageName,confirmAction} from './projects.js'
 const database=await storageName('-recovery')
 // A draft owns one small timeline record and immutable audio sources.
 // Commit both in one transaction so a failed write leaves the previous edit intact.
@@ -147,7 +147,8 @@ export function recovery(snapshot,restore) {
     $('recoveryError').textContent=''
     const chosen=chooser.value
     if(!chosen || snapshot().tracks.length) return
-    if(discard && !confirm('Discard this recovery copy?')) return
+    if(discard && !await confirmAction('Discard recovery copy?',chooser.selectedOptions[0].textContent,
+      'This removes the autosaved edits from this device. Saved projects stay intact.','Discard')) return
     $('recover').disabled=$('discard').disabled=true
     let unlock
     try {

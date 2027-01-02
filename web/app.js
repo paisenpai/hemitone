@@ -1,6 +1,8 @@
 import {processBuffer,rate,schedule,render,tap,fadeLevel} from './audio.js'
 import {exportAudio,exportMinutes} from './export.js'
 import {quickConvert} from './quick.js'
+import {showSpectrum,normalizeLoudness} from './analysis.js'
+import {editBuffer} from './editing.js'
 import {menuBar} from './menus.js'
 import {recovery} from './recovery.js'
 import {projects,audioKey,rememberImports} from './projects.js'
@@ -1255,17 +1257,22 @@ function parameter(title,[label,min,max,value,step],run) {
 let previousEffect
 function effect(name,mode,settings) {
   const run=value=>applyEffect({name,mode,value})
-  return [name+(settings?'…':''),()=>settings?parameter(name,settings,run):run(0)]
+  return [name,()=>settings?parameter(name,settings,run):run(0)]
 }
 const groups=[
   ['Volume and Compression',[
+    effect('Loudness Normalization','loudness',['Target (LUFS)',-36,-9,-16,.5]),
     effect('Amplify',6,['Gain (dB)',-48,24,3,.1]),
     effect('Compressor',8,['Threshold (dB), 4:1',-60,-1,-18,1]),
     effect('Hard Limiter',7,['Ceiling (dB)',-36,0,-1,.1]),
     effect('Normalize to −1 dB',3)
   ]],
   ['Fading',[effect('Fade in',1),effect('Fade out',2)]],
-  ['Pitch and Tempo',[effect('Change Speed and Pitch',20,['Speed (%)',25,400,110,1])]],
+  ['Pitch and Tempo',[
+    effect('Change Tempo','tempo',['Tempo (%)',50,200,110,1]),
+    effect('Change Pitch','pitch',['Semitones',-12,12,2,.1]),
+    effect('Change Speed and Pitch',20,['Speed (%)',25,400,110,1])
+  ]],
   ['EQ and Filters',[
     effect('Bass',12,['Gain (dB) at 220 Hz',-18,18,6,.5]),
     effect('Treble',13,['Gain (dB) at 3.5 kHz',-18,18,4,.5]),
@@ -1274,6 +1281,7 @@ const groups=[
     effect('Notch Filter',17,['Frequency (Hz)',20,16000,60,1])
   ]],
   ['Noise Removal and Repair',[
+    effect('Noise Reduction','denoise',['Reduction (dB)',1,30,12,1]),
     effect('Noise Gate',9,['Threshold (dB)',-90,-6,-40,1]),
     effect('Remove DC Offset',18)
   ]],
@@ -1325,13 +1333,22 @@ async function applyEffect(action) {
   const to=Math.min(length,Math.round(((range?.[1]??(t.start+t.length))-t.start)*rate))
   if(to-from<2) return hint('Select audio on the active track.')
   applying=true
-  hint(mode==='analyze'?'Analyzing…':'Applying '+name+'…')
+  const changesLength=mode===20 || mode==='tempo'
+  hint(['analyze','spectrogram','spectrum'].includes(mode)?'Analyzing…':'Applying '+name+'…')
   try {
     let buffer=new AudioBuffer({numberOfChannels:t.buffer.numberOfChannels,length,sampleRate:rate})
     for(let i=0;i<buffer.numberOfChannels;i++) t.buffer.copyFromChannel(buffer.getChannelData(i),i,offset)
-    let peaks
-    if(mode===20) {
-      buffer=await changeSpeed(buffer,from,to,value)
+    let peaks,report
+    if(mode==='spectrum'||mode==='spectrogram') {
+      await showSpectrum(buffer,from,to,mode)
+      hint('Ready')
+      return
+    }
+    if(mode==='loudness') {
+      report=await normalizeLoudness(buffer,from,to,value)
+      peaks=await processBuffer(buffer,'peaks')
+    } else if(changesLength || mode==='pitch' || mode==='denoise') {
+      buffer=mode===20?await changeSpeed(buffer,from,to,value):await editBuffer(buffer,from,to,mode,value)
       peaks=await processBuffer(buffer,'peaks')
     } else {
       const result=await processBuffer(buffer,'peaks',null,{from,to,mode,value})
@@ -1350,16 +1367,16 @@ async function applyEffect(action) {
     const delta=buffer.duration-t.length
     const clips=track.clips.slice()
     clips[j]=fitFades({...t,buffer,peaks,sourceKey:undefined,offset:0,length:buffer.duration})
-    if(mode===20 && delta) {
+    if(changesLength && delta) {
       for(let k=j+1;k<clips.length;k++) clips[k]={...clips[k],start:clips[k].start+delta}
     }
     setClips(track,clips)
-    if(mode===20) {
+    if(changesLength) {
       if(selection && selection===range) range=[t.start+from/rate,t.start+(to+buffer.length-length)/rate]
       cursor=Math.min(cursor,duration())
     }
     previousEffect=action
-    hint(name+' applied · Ctrl+Z to undo')
+    hint(name+' applied'+(report?' · '+report:'')+' · Ctrl+Z to undo')
     draw()
   } catch(error) {hint(error.message)}
   finally {
@@ -1493,7 +1510,7 @@ menuBar(()=>{
   ]
   const canMix=!busy && duration()<=600 && tracks.some(t=>!t.mute && (t.solo || !tracks.some(x=>x.solo)))
   return {
-    File:[click('Projects…','projects'),click('Import Audio…','import'),['Quick Convert…',()=>quick(),null,busy],['Save a Copy…',saveCopy,'Ctrl+S',!track || $('projects').disabled],null,click('Export Audio…','export')],
+    File:[click('Projects','projects'),click('Import Audio','import'),['Quick Convert',()=>quick(),null,busy],['Save a Copy',saveCopy,'Ctrl+S',!track || $('projects').disabled],null,click('Export Audio','export')],
     Edit:[click('Undo','undo','Ctrl+Z'),click('Redo','redo','Ctrl+Shift+Z'),null,click('Split','split','S'),click('Trim to Selection','trim','T'),click('Duplicate','copy','Ctrl+D'),click('Delete','remove','Del')],
     Select:[
       selectAll,['None',()=>seek(cursor),null,!range],null,
@@ -1520,7 +1537,7 @@ menuBar(()=>{
     ],
     Transport:[
       group('Playing',[click(playing?'Pause':'Play','play','Space'),click('Stop','stop')]),
-      group('Recording',[click(recorder?'Finish Recording':'Record…','record'),click('Mic Monitoring…','listen')]),
+      group('Recording',[click(recorder?'Finish Recording':'Record','record'),click('Mic Monitoring','listen')]),
       group('Cursor to',skip),
       group('Looping',[click(loop?'Disable Loop':'Enable Loop','loop'),['Loop Selection',()=>{
         if(!loop) $('loop').click()
@@ -1532,7 +1549,7 @@ menuBar(()=>{
     Tracks:[
       change('Crossfade Overlap',()=>crossfade(pair),!pair),
       [autoFade?'Disable Auto Crossfade':'Enable Auto Crossfade',()=>{autoFade=!autoFade}],null,
-      group('Add New',[click('Import Audio…','import'),generator('Mono Silence…','Silence'),generator('Stereo Silence…','Silence',2)]),
+      group('Add New',[click('Import Audio','import'),generator('Mono Silence','Silence'),generator('Stereo Silence','Silence',2)]),
       group('Mix',[
         ['Mix to New Stereo Track',()=>createTrack('Mixdown',0,2),null,!canMix],
         ['Mix to New Mono Track',()=>createTrack('Mixdown',0,1),null,!canMix]
@@ -1552,9 +1569,13 @@ menuBar(()=>{
       ]),
       group('Sort Tracks',[sort('By Name',(a,b)=>a.name.localeCompare(b.name)),sort('By Start Time',(a,b)=>a.start-b.start)])
     ],
-    Generate:[generator('Chirp · 100 Hz to 8 kHz','Chirp'),generator('White Noise…','White Noise'),generator('Silence…','Silence'),generator('Tone · 440 Hz','Tone')],
+    Generate:[generator('Chirp · 100 Hz to 8 kHz','Chirp'),generator('White Noise','White Noise'),generator('Silence','Silence'),generator('Tone · 440 Hz','Tone')],
     Effect:[[previousEffect?'Repeat '+previousEffect.name:'Repeat Last Effect',repeatEffect,'Ctrl+R',unavailable || !previousEffect],null,...groups.map(([label,rows])=>[label,rows,null,unavailable])],
-    Analyze:[['Audio Statistics…',()=>applyEffect({mode:'analyze'}),null,unavailable]],
+    Analyze:[
+      ['Audio Statistics',()=>applyEffect({mode:'analyze'}),null,unavailable],
+      ['Plot Spectrum',()=>applyEffect({mode:'spectrum'}),null,unavailable],
+      ['Spectrogram',()=>applyEffect({mode:'spectrogram'}),null,unavailable]
+    ],
     Tools:[['Reset Master Level',()=>{$('master').value=100;levels()}],change('Reset Track Gain',()=>{track.gain=1})],
     Help:[click('Keyboard Shortcuts','help')]
   }

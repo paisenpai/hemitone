@@ -33,6 +33,20 @@ function transact(db,table,method,key) {
 
 const $=id=>document.getElementById(id)
 
+export async function confirmAction(title,name,note,action) {
+  const dialog=$('removeCopy')
+  if(dialog.open) return false
+  $('removeTitle').textContent=title
+  $('removeName').textContent=name
+  $('removeNote').textContent=note
+  $('confirmRemove').textContent=action
+  dialog.returnValue=''
+  const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}))
+  dialog.showModal()
+  await closed
+  return dialog.returnValue==='remove'
+}
+
 const stamp=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
 const starsKey=database+'.starred'
 const keyOf=item=>JSON.stringify(item.id)
@@ -157,7 +171,8 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
       JSON.stringify(state.timing)===JSON.stringify(lastSaved.timing) &&
       state.tracks.length===lastSaved.tracks.length && state.tracks.every((track,i)=>
         Object.keys(track).every(k=>track[k]===(k==='clips'?lastSaved.tracks[i].clips.deref():lastSaved.tracks[i][k])))
-    return same || confirm('Leave this project without saving your edits?')
+    return same || confirmAction('Leave without saving?',state.name,
+      'Your unsaved edits will be lost. Cancel to keep editing or save a copy.','Leave')
   }
   function focusEntry(next) {
     clearTimeout(timer)
@@ -287,7 +302,7 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
       picker.click()
       return
     }
-    if(!item.file && !canReplace()) return
+    if(!item.file && !await canReplace()) return
     lock(true)
     try {
       const data=await transact(db,item.file?'files':'projects','get',item.id)
@@ -328,16 +343,9 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
   $('deleteItem').onclick=async()=>{
     const item=selected()
     if(!item || busy) return
-    const dialog=$('removeCopy')
-    $('removeTitle').textContent=item.file?'Remove audio file?':'Delete saved project?'
-    $('removeName').textContent=item.name
-    $('removeNote').textContent=item.file?'The original file and your projects will stay intact.':'This saved copy will be permanently deleted. Your open tracks will stay intact.'
-    $('confirmRemove').textContent=item.file?'Remove':'Delete'
-    dialog.returnValue=''
-    const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}))
-    dialog.showModal()
-    await closed
-    if(dialog.returnValue!=='remove') return
+    if(!await confirmAction(item.file?'Remove audio file?':'Delete saved project?',item.name,
+      item.file?'The original file and your projects will stay intact.':'This saved copy will be permanently deleted. Your open tracks will stay intact.',
+      item.file?'Remove':'Delete')) return
     lock(true)
     try {
       await transact(db,item.file?'files':'projects','delete',item.id)
@@ -363,8 +371,8 @@ export function projects(snapshot,load,pause,restore,clean,reuse) {
     try {await refresh()} catch(e) {report(e)}
     finally {lock(false)}
   }
-  $('new').onclick=()=>{
-    if(!canReplace()) return
+  $('new').onclick=async()=>{
+    if(!await canReplace()) return
     restore({name:'Untitled project',active:0,master:'100',tracks:[]})
     lastSaved=null
     clean()

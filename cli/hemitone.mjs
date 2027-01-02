@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import {parseArgs} from 'node:util'
 import {extname,parse,resolve,join} from 'node:path'
+import {applyPreset,estimate,presets} from './presets.mjs'
+import {editOptions} from './editing.mjs'
 import {batch,discover} from './batch.mjs'
 import {analyze,convert,formats} from './audio.mjs'
 import {readFileSync,statSync} from 'node:fs'
@@ -8,19 +10,27 @@ import {readFileSync,statSync} from 'node:fs'
 const pkg=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8'))
 const help=`Hemitone ${pkg.version} · local audio tools
 
-  hemitone convert <input...> --to <format> [-o <output>] [options]
-  hemitone batch <files, folders or globs...> --to <format> [options]
+  hemitone convert <input...> (--to <format> | --preset <name>) [-o <output>] [options]
+  hemitone batch <files, folders or globs...> (--to <format> | --preset <name>) [options]
   hemitone analyze <input> [--json]
+  hemitone spectrum <input> [-o plot.svg] [--json]
+  hemitone spectrogram <input> -o plot.svg [--json]
+  hemitone normalize <input> --lufs=-16 -o leveled.wav [--json]
 
 Formats: wav, aiff, flac, mp3, m4a, aac, ogg, opus
   -o, --output       Single output file (default: beside the input)
   -d, --output-dir   Batch directory, created if needed (default: beside inputs)
       --name         Batch stem template, e.g. "{index}-{name}"
+      --preset       voice, music, archive or video (sets format and quality)
+      --estimate     Estimate output bytes without writing files
+      --tempo        Speed in percent, 50 to 200, preserving pitch
+      --pitch        Semitones, -12 to 12 (example: --pitch=-2)
+      --denoise      Noise reduction in dB, 1 to 30
       --bitrate      Lossy formats only, e.g. 192k
       --sample-rate  Output rate in Hz, e.g. 44100
       --channels     1 (mono) or 2 (stereo)
       --json         One object on stdout. Batch: succeeded, failed, results[]
-  -h, --help         Show this help
+  -h, --help         Show this help or use --help --json for agents
   -v, --version      Show version
 
   hemitone convert input.wav --to mp3 --bitrate 192k
@@ -41,11 +51,17 @@ function options() {
   try {
     args=parseArgs({allowPositionals:true,options:{
       help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},json:{type:'boolean'},
+      preset:string,estimate:{type:'boolean'},tempo:string,pitch:string,denoise:string,
       to:string,'output-dir':{...string,short:'d'},name:string,output:{...string,short:'o'},bitrate:string,'sample-rate':string,channels:string
     }})
   } catch(e) {usage(e.message)}
   const {values:v,positionals:[command,path,...extra]}=args
-  if(v.help || process.argv.length===2) return help
+  if(v.help || process.argv.length===2) return v.json?JSON.stringify({
+    version:pkg.version,localOnly:true,commands:['convert','batch','analyze','spectrum','spectrogram','normalize'],
+    formats,presets,editRanges:{tempo:[50,200],pitch:[-12,12],denoise:[1,30]},
+    normalize:{formats:['wav','flac','aiff'],lufs:[-36,-9]},
+    exitCodes:{success:0,failure:1,usage:2,partial:3},help
+  }):help
   if(v.version) return pkg.version
   if(!['analyze','convert','batch'].includes(command) || !path || (command==='analyze' && extra.length))
     usage('Expected local files for convert or batch, or one file for analyze.')
@@ -60,6 +76,7 @@ function options() {
     if(!info.isFile() || !info.size) throw Error('Expected a nonempty audio file: '+input)
     return {command,input,json:v.json}
   }
+  applyPreset(v,usage)
   const format=v.to?.toLowerCase()
   if(!Object.hasOwn(formats,format)) usage('Choose an output format with --to.')
   const outputDir=v['output-dir'] && resolve(v['output-dir'])
@@ -80,7 +97,7 @@ function options() {
     if(format==='mp3' && ![32,40,48,56,64,80,96,112,128,160,192,224,256,320].includes(parseInt(bitrate)))
       usage('Unsupported MP3 bitrate. Try 128k, 192k or 320k.')
   }
-  const opts={format,channels,rate,bitrate:bitrate && parseInt(bitrate)+'k',json:v.json}
+  const opts={...editOptions(v,usage),estimate:!!v.estimate,format,channels,rate,bitrate:bitrate && parseInt(bitrate)+'k',json:v.json}
   const {entries,expanded}=discover([path,...extra])
   if(command==='batch' || extra.length || outputDir || v.name!==undefined || expanded) {
     if(v.output!==undefined) usage('Use --output-dir for batch jobs.')
@@ -92,13 +109,26 @@ function options() {
 }
 
 try {
+  if(['spectrum','spectrogram','normalize'].includes(process.argv[2]) &&
+     !process.argv.slice(3).some(a=>['-h','--help','-v','--version'].includes(a))) {
+    const {pro}=await import('./pro.mjs')
+    await pro(process.argv.slice(2))
+  } else await main()
+} catch(e) {
+  console.error('hemitone: '+e.message)
+  process.exitCode=e.usage?2:1
+}
+
+async function main() {
   const args=options()
   if(typeof args==='string') console.log(args)
   else if(args.command==='batch') await batch(args)
   else {
-    const result=await (args.command==='convert'?convert(args):analyze(args))
+    const operation=args.command==='analyze'?analyze:args.estimate?estimate:convert
+    const result=await operation(args)
     const db=value=>value===null?'-inf':value.toFixed(2)
     if(args.json) console.log(JSON.stringify(result))
+    else if(args.estimate) console.log(result.output+' · '+(result.estimatedBytes??'unknown')+' bytes')
     else if(args.command==='convert') console.log(result.output)
     else console.log([
       result.input,
@@ -109,7 +139,4 @@ try {
       'Full-scale samples: '+result.clippedSamples
     ].join('\n'))
   }
-} catch(e) {
-  console.error('hemitone: '+e.message)
-  process.exitCode=e.usage?2:1
 }
